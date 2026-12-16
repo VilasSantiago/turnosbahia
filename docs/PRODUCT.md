@@ -1,0 +1,106 @@
+# Producto y Reglas de Negocio — Turnos Bahía
+
+Este documento es la fuente de verdad de producto: propuesta de valor, actores, planes comerciales, reglas de negocio y delimitación entre MVP y post-MVP.
+
+---
+
+## 1. Propuesta de valor
+
+**Turnos Bahía** resuelve dos problemas complementarios del mercado de servicios presenciales en **Bahía Blanca, Argentina** (con arquitectura lista para otras ciudades):
+
+1. **Para profesionales y establecimientos (SaaS B2B):** Elimina la coordinación manual de turnos por WhatsApp/Instagram, evita superposiciones de agenda y reduce el ausentismo (*no-shows*) mediante recordatorios automáticos y cobro opcional de señas.
+2. **Para clientes (Marketplace B2C):** Permite encontrar profesionales por rubro/servicio, ver disponibilidad real en tiempo real y reservar en segundos desde el celular.
+
+### Rubros objetivo iniciales
+- Peluquerías y barberías.
+- Tatuadores.
+- Nutricionistas.
+- Centros de estética.
+- Profesionales independientes y establecimientos con atención por turno.
+
+### Estrategia de adopción (*SaaS-first*)
+Para superar el problema inicial de marketplace bifronte, el producto aporta valor inmediato como **enlace público de reservas** (`turnosbahia.com/<slug>`) compartible en Instagram y WhatsApp desde el día 1, complementado por el directorio local.
+
+---
+
+## 2. Actores del sistema
+
+1. **Cliente:** Busca profesionales, consulta disponibilidad, reserva turnos, abona señas (si corresponde), recibe recordatorios por email y accede con su **DNI** (protegido por verificación OTP) a su historial, cancelación/reprogramación y códigos de crédito de seña.
+2. **Profesional / Dueño de Establecimiento:** Registra su negocio, configura perfil comercial, servicios, adicionales, horarios cortados, excepciones, bloqueos, turnos manuales, políticas de seña/cancelación y (en Plan Ilimitado) gestiona múltiples profesionales/agendas bajo el mismo establecimiento.
+3. **Staff / Profesional Adicional *(Plan Ilimitado)*:** Opera su propia agenda y turnos dentro de un establecimiento sin permisos administrativos globales del local.
+4. **Administrador de Plataforma:** Modera y aprueba nuevos establecimientos (recibe aviso por email al registrarse un alta), administra categorías, gestiona planes/suscripciones, atiende incidencias y monitorea métricas globales.
+
+---
+
+## 3. Planes comerciales y monetización
+
+Turnos Bahía monetiza **exclusivamente mediante suscripciones de planes pagos** de los establecimientos. No cobra comisión sobre las señas ni intermedia dinero de turnos.
+
+| Capacidad | Plan Free | Plan Pro | Plan Ilimitado |
+| :--- | :---: | :---: | :---: |
+| **Cupo mensual de turnos** | Reducido (10–15 turnos/mes; valor inicial configurable: **15**) | Intermedio (30–50 turnos/mes; valor inicial configurable: **50**) | **Ilimitados** |
+| **Profesionales / agendas por establecimiento** | 1 | 1 | Múltiples (hasta **5 incluidos**; adicional comercial configurable por profesional extra >5) |
+| **Cobro de señas (Mercado Pago)** | No | No | **Sí** |
+| **Visibilidad en directorio** | Estándar | Media | Prioritaria / destacada |
+| **Notificaciones por email (Resend)** | Sí (confirmación, cancelación y recordatorios) | Sí | Sí |
+| **Activación en MVP** | Automática tras aprobación Admin | Gestión manual por Admin (suscripción automática en post-MVP) | Gestión manual por Admin (suscripción automática en post-MVP) |
+
+> **Regla de cupo mensual:** Los límites se almacenan parametrizados en base de datos (`plans`) para ajustar fácilmente 10 vs. 15 o 30 vs. 50 sin desplegar cambios de código. El cómputo se evalúa por mes calendario en la zona horaria del establecimiento.
+
+---
+
+## 4. Reglas de negocio clave
+
+### 4.1 Modelo multi-profesional (Establecimiento → Profesionales 1:N)
+- Todo negocio se modela como un **Establecimiento** que posee **1 o más Profesionales/agendas**.
+- En planes Free y Pro, al dar de alta el establecimiento se crea automáticamente 1 perfil de profesional/agenda vinculado.
+- En Plan Ilimitado, el establecimiento puede operar múltiples profesionales en paralelo (ej. varios peluqueros/barberos), cada uno con sus propios horarios, bloqueos y calendario dentro del mismo local.
+
+### 4.2 Modelo financiero de señas (100% directo)
+- Las señas se cobran mediante **Mercado Pago** acreditándose **100% directamente en la cuenta de Mercado Pago del establecimiento/profesional** (vinculada por OAuth 2.0).
+- Turnos Bahía **no recibe, retiene ni liquida fondos de clientes** y no aplica comisión sobre señas.
+- El precio del servicio, adicionales, duración y monto de la seña quedan congelados como **snapshot inmutable** al momento de crear la reserva (protección frente a actualizaciones de precios por inflación).
+
+### 4.3 Cancelaciones, reprogramaciones y códigos de crédito de seña
+- Cada establecimiento configura su **ventana mínima de cancelación/reprogramación** (ej. 12 o 24 horas antes del turno).
+- **Cancelación del cliente dentro de ventana en un turno señado:**
+  - **No hay reembolso monetario** (evita fricción impositiva y movimientos bancarios inversos).
+  - El sistema emite automáticamente un **código de crédito de seña** asociado al **DNI del cliente** y válido únicamente para el **mismo establecimiento/profesional**.
+  - **Vigencia obligatoria:** **30 días corridos** desde la fecha/hora de emisión del código.
+  - **Cobertura total ante aumentos:** El código cubre el **100% del valor total de la próxima seña** en ese establecimiento, incluso si el profesional aumentó el precio o el valor de la seña durante esos 30 días.
+  - **Acuerdo explícito obligatorio:** Esta condición debe mostrarse de forma clara y ser aceptada expresamente tanto por el profesional (al habilitar señas en su perfil) como por el cliente (en el flujo de reserva con seña y al recibir el código).
+- **Cancelación del cliente fuera de ventana:** El cliente pierde la seña y no se emite código de crédito (con advertencia explícita antes de confirmar).
+- **Cancelación iniciada por el profesional:** Si el turno estaba señado, **siempre** se emite el código de crédito por 30 días al cliente independientemente del horario y se notifica de inmediato.
+- **Reprogramación:** Permitida dentro de la ventana horaria (límite inicial: 1 reprogramación por reserva), conservando la seña ya pagada.
+
+### 4.4 Moderación y notificaciones
+- **Moderación obligatoria:** Todo nuevo establecimiento nace en estado `pending_review` (invisible en el directorio y sin capacidad de aceptar reservas/señas) hasta ser aprobado por el Admin. Al registrarse, se envía notificación automática al email del Admin vía **Resend**.
+- **Notificaciones iniciales:** Exclusivamente por **email transaccional vía Resend** (confirmación, cancelación, reprogramación, emisión de código de crédito, códigos OTP de acceso por DNI y recordatorios `X` horas antes del turno).
+- **WhatsApp:** No se integrará WhatsApp Business API paga en esta etapa; el perfil comercial puede incluir un enlace gratuito `wa.me` para consultas directas con el profesional.
+
+---
+
+## 5. Alcance del MVP vs. Post-MVP
+
+### MVP 1A — Gestión de turnos, directorio y portal DNI
+- Registro/login seguro para Profesionales, Admin y Clientes opcionales.
+- Alta de establecimiento + moderación Admin con notificación por email (Resend).
+- Gestión de categorías y asignación manual de planes (`Free`, `Pro`, `Ilimitado`) con límites aplicados por servidor.
+- Perfil comercial público (`/slug`), catálogo de servicios (precio fijo u orientativo, duración y adicionales) y motor de agenda con **horarios cortados**, excepciones por fecha y bloqueos.
+- Directorio público con búsqueda y filtros (categoría, servicio, zona/barrio de Bahía Blanca).
+- Motor de reservas online con prevención transaccional de *double-booking* + **carga manual de turnos** por el profesional (*walk-ins* / WhatsApp).
+- Portal de cliente por **DNI + verificación OTP por email**: historial, reprogramación y cancelación.
+- Recordatorios y avisos transaccionales por email vía Resend.
+
+### MVP 1B — Señas con Mercado Pago y códigos de crédito
+- Vinculación OAuth 2.0 con la cuenta de Mercado Pago del establecimiento (habilitado para Plan Ilimitado).
+- Checkout Pro de señas con hold temporal de 15 min y webhooks HMAC-SHA256 idempotentes.
+- Emisión, visualización protegida (DNI + OTP) y canje atómico de **códigos de crédito de seña** (vigencia 30 días, cobertura 100% de nueva seña, acuerdo explícito en UI).
+
+### Post-MVP (Iteraciones posteriores)
+- Interfaz completa multi-profesional en panel de Plan Ilimitado *(el esquema de BD y RLS soportan 1:N desde MVP 1A)*.
+- Cobro recurrente automático de suscripciones (Mercado Pago Preapproval).
+- Widget embebible (`iframe`/script) para sitios externos.
+- Panel de estadísticas avanzadas y reportes exportables.
+- Notificaciones automáticas por WhatsApp Cloud API (acotadas a planes pagos si la rentabilidad lo justifica).
+- Reseñas públicas, listas de espera y expansión multi-ciudad (el modelo geográfico ya soporta múltiples ciudades desde MVP 1A).
