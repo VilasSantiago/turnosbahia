@@ -25,6 +25,12 @@ function buildRuntimeTestEnv(
     PORT: String(port),
     APP_URL: `http://127.0.0.1:${port}`,
     DATABASE_URL: "postgresql://turnosbahia_app@127.0.0.1:1/postgres",
+    NEXT_PUBLIC_SUPABASE_URL:
+      process.env.NEXT_PUBLIC_SUPABASE_URL ?? "http://127.0.0.1:54321",
+    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:
+      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ??
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??
+      "sb_publishable_test_placeholder_key",
     ENCRYPTION_KEY: ephemeralHex(32),
     ENCRYPTION_KEY_VERSION: "1",
     DNI_PEPPER: ephemeralHex(32),

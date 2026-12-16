@@ -11,10 +11,114 @@ const postgresUrlSchema = z
     "La URL debe utilizar el esquema postgres:// o postgresql://",
   );
 
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
+
+export function isLoopbackHostname(hostname: string): boolean {
+  return LOOPBACK_HOSTS.has(hostname.toLowerCase());
+}
+
+/**
+ * Detecta claves privilegiadas de Supabase (`sb_secret_*` o JWT cuyo claim `role`
+ * no sea `anon`, como `service_role` o `supabase_admin`) para bloquear su uso en
+ * variables públicas (MEDIUM-04).
+ */
+export function isPrivilegedSupabaseKey(key: string): boolean {
+  const trimmed = key.trim();
+  if (/^sb_secret_/i.test(trimmed)) {
+    return true;
+  }
+
+  const parts = trimmed.split(".");
+  if (parts.length === 3 && parts[0] && parts[1] && parts[2]) {
+    try {
+      const payloadJson = Buffer.from(parts[1], "base64url").toString("utf8");
+      const payload = JSON.parse(payloadJson) as Record<string, unknown>;
+      if (typeof payload.role === "string") {
+        const normalizedRole = payload.role.trim().toLowerCase();
+        if (
+          normalizedRole === "service_role" ||
+          normalizedRole === "supabase_admin" ||
+          normalizedRole === "postgres" ||
+          normalizedRole !== "anon"
+        ) {
+          return true;
+        }
+      }
+    } catch {
+      // No es un JWT JSON válido; continuar con otras validaciones.
+    }
+  }
+
+  return false;
+}
+
+function createSafeHttpUrlSchema(fieldName: string) {
+  return z
+    .url(`${fieldName} debe ser una URL válida`)
+    .superRefine((value, ctx) => {
+      let parsed: URL;
+      try {
+        parsed = new URL(value);
+      } catch {
+        ctx.addIssue({
+          code: "custom",
+          message: `${fieldName} debe ser una URL válida`,
+        });
+        return;
+      }
+
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+        ctx.addIssue({
+          code: "custom",
+          message: `${fieldName} debe usar protocolo http:// o https://`,
+        });
+        return;
+      }
+
+      if (parsed.username !== "" || parsed.password !== "") {
+        ctx.addIssue({
+          code: "custom",
+          message: `${fieldName} no puede contener credenciales embebidas`,
+        });
+        return;
+      }
+
+      if (
+        !isLoopbackHostname(parsed.hostname) &&
+        parsed.protocol !== "https:"
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          message: `${fieldName} exige HTTPS en entornos no locales`,
+        });
+      }
+    });
+}
+
+export type TrustedProxyMode = "none" | "vercel" | "reverse_proxy";
+
 const runtimeEnvSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]),
-  APP_URL: z.url("APP_URL debe ser una URL válida"),
+  APP_URL: createSafeHttpUrlSchema("APP_URL"),
   DATABASE_URL: postgresUrlSchema,
+  NEXT_PUBLIC_SUPABASE_URL: createSafeHttpUrlSchema("NEXT_PUBLIC_SUPABASE_URL"),
+  SUPABASE_PUBLIC_KEY: z
+    .string()
+    .trim()
+    .min(
+      16,
+      "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY (o NEXT_PUBLIC_SUPABASE_ANON_KEY) es obligatoria",
+    )
+    .refine(
+      (value) => !isPrivilegedSupabaseKey(value),
+      "No se permite configurar una clave privilegiada de Supabase en variables públicas",
+    ),
+  TRUSTED_PROXY_MODE: z.enum(["none", "vercel", "reverse_proxy"]),
+  TRUSTED_PROXY_HOPS: z.coerce
+    .number()
+    .int("TRUSTED_PROXY_HOPS debe ser un entero")
+    .min(1, "TRUSTED_PROXY_HOPS debe ser >= 1")
+    .max(5, "TRUSTED_PROXY_HOPS debe ser <= 5"),
   ENCRYPTION_KEY: z
     .string()
     .regex(
@@ -40,6 +144,21 @@ const runtimeEnvSchema = z.object({
   CRON_SECRET: z
     .string()
     .min(32, "CRON_SECRET debe tener al menos 32 caracteres"),
+}).superRefine((data, ctx) => {
+  // MEDIUM-01: impedir despliegue público con TRUSTED_PROXY_MODE=none (evita bucket compartido)
+  try {
+    const appHost = new URL(data.APP_URL).hostname;
+    if (!isLoopbackHostname(appHost) && data.TRUSTED_PROXY_MODE === "none") {
+      ctx.addIssue({
+        path: ["TRUSTED_PROXY_MODE"],
+        code: "custom",
+        message:
+          "En despliegues públicos (APP_URL no local) debés configurar TRUSTED_PROXY_MODE=vercel o reverse_proxy para obtener una IP cliente confiable",
+      });
+    }
+  } catch {
+    // APP_URL ya fue validado por createSafeHttpUrlSchema
+  }
 });
 
 export type RuntimeEnv = z.infer<typeof runtimeEnvSchema>;
@@ -57,14 +176,45 @@ export class RuntimeEnvValidationError extends Error {
 /**
  * Valida las variables de entorno del runtime web en modo fail-fast.
  * Nunca requiere ni expone DATABASE_MIGRATION_URL (separación H-02).
+ * Acepta preferentemente NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY (`sb_publishable_*`)
+ * con compatibilidad controlada con NEXT_PUBLIC_SUPABASE_ANON_KEY, rechazando
+ * cualquier clave privilegiada (`sb_secret_*`, JWT `service_role`) y exigiendo
+ * HTTPS en hosts no locales (MEDIUM-04).
  */
 export function parseRuntimeEnv(
   rawEnv: Record<string, string | undefined>,
 ): RuntimeEnv {
+  const publishableRaw = rawEnv.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim();
+  const anonRaw = rawEnv.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
+
+  // Validar ambas variables públicas si están presentes para no dejar claves privilegiadas latentes
+  if (publishableRaw && isPrivilegedSupabaseKey(publishableRaw)) {
+    throw new RuntimeEnvValidationError(
+      ["NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"],
+      "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: No se permite configurar una clave privilegiada en variables públicas",
+    );
+  }
+  if (anonRaw && isPrivilegedSupabaseKey(anonRaw)) {
+    throw new RuntimeEnvValidationError(
+      ["NEXT_PUBLIC_SUPABASE_ANON_KEY"],
+      "NEXT_PUBLIC_SUPABASE_ANON_KEY: No se permite configurar una clave privilegiada en variables públicas",
+    );
+  }
+
+  const supabasePublicKey = publishableRaw || anonRaw;
+  const inferredProxyMode =
+    rawEnv.TRUSTED_PROXY_MODE?.trim() ||
+    (rawEnv.VERCEL === "1" ? "vercel" : "none");
+  const proxyHops = rawEnv.TRUSTED_PROXY_HOPS?.trim() || "1";
+
   const result = runtimeEnvSchema.safeParse({
     NODE_ENV: rawEnv.NODE_ENV,
     APP_URL: rawEnv.APP_URL,
     DATABASE_URL: rawEnv.DATABASE_URL,
+    NEXT_PUBLIC_SUPABASE_URL: rawEnv.NEXT_PUBLIC_SUPABASE_URL,
+    SUPABASE_PUBLIC_KEY: supabasePublicKey,
+    TRUSTED_PROXY_MODE: inferredProxyMode,
+    TRUSTED_PROXY_HOPS: proxyHops,
     ENCRYPTION_KEY: rawEnv.ENCRYPTION_KEY,
     ENCRYPTION_KEY_VERSION: rawEnv.ENCRYPTION_KEY_VERSION,
     DNI_PEPPER: rawEnv.DNI_PEPPER,
@@ -76,7 +226,14 @@ export function parseRuntimeEnv(
 
   if (!result.success) {
     const invalidFields = Array.from(
-      new Set(result.error.issues.map((issue) => issue.path.join(".") || "env")),
+      new Set(
+        result.error.issues.map((issue) => {
+          const field = issue.path.join(".") || "env";
+          return field === "SUPABASE_PUBLIC_KEY"
+            ? "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"
+            : field;
+        }),
+      ),
     );
     const fields = result.error.issues
       .map((issue) => `${issue.path.join(".")}: ${issue.message}`)

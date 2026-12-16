@@ -2,7 +2,7 @@
 
 Plataforma web comercial **SaaS B2B2C + Marketplace local** para la gestión y reserva online de turnos de servicios, con lanzamiento inicial en **Bahía Blanca, Argentina** y arquitectura geográficamente agnóstica preparada para expansión.
 
-> **Estado actual:** **Fase 1 cerrada** (aprobada tras auditoría independiente de Codex). **Fase 2.1 (Identidad y autenticación)** en análisis previo a autorización. Ver [docs/STATUS.md](docs/STATUS.md).
+> **Estado actual:** **Fase 1 cerrada** (commit `821bba4`). **Fase 2.1 (Identidad y autenticación con Supabase Auth)** implementada y validada (`98/98` pruebas en verde), pendiente de verificación final de `MEDIUM-06` y autorización de commit. **Fase 2.2 (MFA TOTP Admin + RBAC centralizado)** en análisis. Ver [docs/STATUS.md](docs/STATUS.md).
 
 ---
 
@@ -32,7 +32,7 @@ Cada documento tiene responsabilidad única (sin duplicar definiciones):
 | [docs/DATABASE.md](docs/DATABASE.md) | Modelo ER en PostgreSQL, constraints anti-*double-booking*, locks, índices y RLS multi-tenant. |
 | [docs/SECURITY.md](docs/SECURITY.md) | Modelo de amenazas, RBAC, protección del acceso por DNI + OTP, cifrado, privacidad (Ley 25.326) y auditoría. |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Fases verticales iterativas, compuertas TDD/Codex y criterio de salida a producción. |
-| [docs/DECISIONS.md](docs/DECISIONS.md) | Registro cronológico de decisiones técnicas y de negocio (ADRs), incluyendo `ADR-014` pendiente de Fase 2. |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | Registro cronológico de decisiones técnicas y de negocio (ADRs), incluyendo `ADR-014` validado en PostgreSQL 17 local (pendiente de validación en Supabase Cloud). |
 | [docs/STATUS.md](docs/STATUS.md) | Estado vivo, dependencias/versiones instaladas, resultados de auditorías, alertas pendientes y handoff Antigravity ↔ Codex. |
 
 ---
@@ -41,7 +41,7 @@ Cada documento tiene responsabilidad única (sin duplicar definiciones):
 
 - **Node.js:** `24.x` (`>=24.0.0 <25.0.0`; ver `.nvmrc`) y **npm** `11+`
 - **Git:** `2.30+`
-- **Docker (Colima en Apple Silicon) + Supabase CLI (`3.6+`) + `psql` (`libpq`):** proveen PostgreSQL 17 local con `auth.users`, `auth.uid()` y `btree_gist`.
+- **Docker (Colima en Apple Silicon) + Supabase CLI (`3.6+`) + `psql` (`libpq`):** proveen PostgreSQL 17 local (`127.0.0.1:54322`) con `auth.users`, `auth.uid()` y `btree_gist`, Supabase Auth / GoTrue (`127.0.0.1:54321`) y Mailpit local (`127.0.0.1:54324`, exclusivo de desarrollo/CI para confirmación de correo y recuperación).
 - **Playwright Chromium:** requerido para `npm run test:e2e`.
 
 ### Instalación controlada de dependencias
@@ -52,23 +52,23 @@ npm ci --ignore-scripts
 
 ### Variables de entorno (separación estricta runtime vs. migrador)
 
-- **Runtime web (`.env.local`):** copiar desde [.env.example](.env.example). Utiliza exclusivamente `DATABASE_URL` (rol `turnosbahia_app`, sin `BYPASSRLS`) y rechaza arrancar si detecta `DATABASE_MIGRATION_URL` o `SUPABASE_ADMIN_DB_URL`.
+- **Runtime web (`.env.local`):** copiar desde [.env.example](.env.example). Utiliza exclusivamente `DATABASE_URL` (rol `turnosbahia_app`, sin `BYPASSRLS`), `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (`sb_publishable_*`), `TRUSTED_PROXY_MODE` (`none` solo en loopback local, `vercel` automático con `VERCEL=1`, o `reverse_proxy` obligatorio en standalone público) y secretos CSPRNG. Rechaza fail-fast cualquier clave privilegiada (`sb_secret_*`, JWT `service_role`) en variables públicas, exige `https://` y un modo de proxy confiable en hosts no locales, y aborta el arranque si detecta `DATABASE_MIGRATION_URL`, `SUPABASE_ADMIN_DB_URL`, `SUPABASE_SERVICE_ROLE_KEY` o `SUPABASE_SECRET_KEY`.
 - **Migraciones CLI (`.env.migration.local`):** copiar desde [.env.migration.example](.env.migration.example) y ejecutar siempre dentro de una subshell para no contaminar el shell interactivo ni `.env.local`:
 
 ```bash
 (set -a; source .env.migration.local; set +a; npm run db:migrate)
 ```
 
-### Infraestructura local (Supabase mínimo + roles separados)
+### Infraestructura local (Supabase Auth + PostgreSQL 17 + Mailpit y roles separados)
 
 ```bash
-# 1. Iniciar runtime Docker (ej. Colima en macOS Apple Silicon) y Supabase local (PostgreSQL 17 + Auth)
+# 1. Iniciar runtime Docker (ej. Colima en macOS Apple Silicon) y Supabase local (PostgreSQL 17 + Auth + Mailpit)
 colima start --arch aarch64 --cpu 2 --memory 2 --disk 20 --vm-type vz
-supabase start --exclude realtime,storage-api,imgproxy,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+supabase start --exclude realtime,storage-api,imgproxy,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
 
 # 2. Generar contraseñas locales en subshell (umask 077, sin eco en consola),
-#    aplicar bootstrap de roles y guardar cada URL en su archivo local no versionado
-#    (evitando duplicar DATABASE_URL si ya estaba definida en .env.local):
+#    aplicar bootstrap de roles y actualizar cada URL en su archivo local no versionado
+#    reemplazando cualquier línea DATABASE_URL previa en .env.local sin duplicarla:
 (
   umask 077
   MIGRATOR_PWD="$(openssl rand -hex 24)"
@@ -77,11 +77,22 @@ supabase start --exclude realtime,storage-api,imgproxy,mailpit,postgrest,postgre
     -v migrator_password="$MIGRATOR_PWD" \
     -v app_password="$APP_PWD" \
     -f supabase/bootstrap/00-roles.sql
-  printf 'DATABASE_URL=postgresql://turnosbahia_app:%s@127.0.0.1:54322/postgres\n' "$APP_PWD" >> .env.local
+  touch .env.local
+  grep -v '^DATABASE_URL=' .env.local > .env.local.tmp || true
+  printf 'DATABASE_URL=postgresql://turnosbahia_app:%s@127.0.0.1:54322/postgres\n' "$APP_PWD" >> .env.local.tmp
+  mv .env.local.tmp .env.local
   printf 'DATABASE_MIGRATION_URL=postgresql://turnosbahia_migrator:%s@127.0.0.1:54322/postgres\n' "$MIGRATOR_PWD" > .env.migration.local
 )
 
-# 3. Al terminar, liberar recursos locales
+# 3. Aplicar migraciones Drizzle idempotentes (0000..0002: esquemas, profiles, rate limiting y recovery_authorizations)
+#    y bootstrap ADR-014 (FK física profiles.id -> auth.users.id en local)
+(set -a; source .env.migration.local; set +a; npm run db:migrate)
+psql -q "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f supabase/bootstrap/01-profiles-auth-fk.sql
+
+# 4. Consultar URL de Auth, clave publicable (`sb_publishable_*`) y Mailpit local (http://127.0.0.1:54324)
+supabase status
+
+# 5. Al terminar, liberar recursos locales
 supabase stop && colima stop
 ```
 

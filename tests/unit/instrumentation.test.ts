@@ -1,6 +1,9 @@
 import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
-import { validateRuntimeOnStartup } from "@/instrumentation";
+import {
+  RuntimeEnvIsolationError,
+  validateRuntimeOnStartup,
+} from "@/instrumentation";
 import { toSafeErrorMetadata } from "@/lib/logger";
 import { TEST_UNIT_ENV } from "../setup/unit-env";
 
@@ -152,5 +155,21 @@ describe("instrumentation fail-fast al arrancar servidor (HIGH-02)", () => {
     };
     expect(parsed.allowlist).not.toContain("SUPABASE_SERVICE_ROLE_KEY");
     expect("SUPABASE_SERVICE_ROLE_KEY" in parsed.clean).toBe(false);
+  });
+
+  it("rechaza iniciar el servidor web si recibe SUPABASE_SERVICE_ROLE_KEY o SUPABASE_SECRET_KEY (MEDIUM-04)", () => {
+    expect(() =>
+      validateRuntimeOnStartup({
+        ...TEST_UNIT_ENV,
+        SUPABASE_SERVICE_ROLE_KEY: "service-role-key-forbidden",
+      }),
+    ).toThrow(RuntimeEnvIsolationError);
+
+    expect(() =>
+      validateRuntimeOnStartup({
+        ...TEST_UNIT_ENV,
+        SUPABASE_SECRET_KEY: "sb_secret_forbidden",
+      }),
+    ).toThrow(RuntimeEnvIsolationError);
   });
 });

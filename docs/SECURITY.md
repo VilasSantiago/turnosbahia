@@ -37,8 +37,15 @@ Política **deny-by-default** ejecutada por `authorize(actor, action, resource)`
 
 El dueño y el staff pueden cancelar turnos como profesionales dentro de su ámbito. El staff solo gestiona bloques, excepciones, horarios y estados de su agenda. El CRUD general de horarios y la cartera completa corresponden al dueño. Negar el acceso si falta asignación activa o hay discrepancias. Para solicitudes privadas ajenas devolver una respuesta indistinguible de recurso inexistente.
 
-### 2.1 Sesiones de cuenta
-Usar Supabase Auth mediante servidor, con cookies Secure, HttpOnly y SameSite=Lax. El servidor mantiene y renueva la sesión, verifica autenticidad y vigencia y protege mutaciones contra CSRF. No depender de un cliente de navegador que deba leer el refresh token. Verificar rol vigente y MFA de nivel AAL2 en cada operación administrativa, incluidas acciones directas y API. Impedir autoasignación de roles. Probar renovación, recuperación y cierre de sesión. Configurar Resend como SMTP para correos de Auth antes de probar con destinatarios externos, previa autorización. Las notificaciones de negocio siguen el outbox.
+### 2.1 Sesiones de cuenta, recuperación y logout *(implementado en Fase 2.1; MFA AAL2 en Fase 2.2)*
+- **Sesiones server-side:** Supabase Auth (`@supabase/ssr`) exclusivamente en servidor, con cookies endurecidas `HttpOnly`, `SameSite=Lax` y `Secure` en HTTPS (`buildHardenedCookieOptions`). Prohibido almacenar tokens en `localStorage`/`sessionStorage` o exponer refresh tokens al navegador.
+- **Validación y renovación (`src/proxy.ts`):** Toda verificación de sesión usa `supabase.auth.getUser()` (nunca `getSession()`) y, cuando se requiere `session_id` o `aal`, `supabase.auth.getClaims()`. `src/proxy.ts` (Next.js 16) renueva tokens expirados en servidor propagando cookies y encabezados anti-caché (`Cache-Control: private, no-cache, no-store, must-revalidate, max-age=0`, `CDN-Cache-Control: no-store`, `Pragma: no-cache`, `Expires: 0` y `Vary: Cookie` en redirects y Route Handlers; en páginas RSC Next.js 16.5.2 sobrescribe `Vary`, preservando intactos los encabezados no-store).
+- **Confirmación de correo y PKCE:** Registro con confirmación obligatoria (`enable_confirmations = true`, Mailpit exclusivo en local y CI; SMTP Resend antes de usuarios externos previa autorización). `/api/auth/callback` detecta fallos PKCE entre dispositivos (`pkce_cross_device`), valida redirecciones sobre URLs normalizadas contra allowlist explícita (`sanitizeRedirectPath` / `buildAuthorizedRedirectUrl`), preserva sesiones legítimas preexistentes cuando falla la validación inicial del enlace y revoca únicamente sesiones nuevas incompletas vía cliente efímero si ocurre un fallo posterior al intercambio (`MEDIUM-05`/`MEDIUM-06`).
+- **Recuperación olvidada vs. cambio voluntario de contraseña (`ADR-015`):**
+  - *Recuperación olvidada:* el solicitante recibe `tb_recovery_intent` (HMAC-SHA256); el callback valida el enlace, extrae `(user_id, session_id)` vía `getClaims()`, emite `tb_recovery_proof` (`v2`, TTL 10 min) y registra su hash HMAC en `private.recovery_authorizations`. Al confirmar la nueva clave, `private.consume_recovery_authorization` ejecuta un consumo atómico e irreversible en PostgreSQL **antes** de `updateUser()` (sin transacciones SQL abiertas durante llamadas HTTP, sin lease ni reactivación). Ante fallo/timeout tras el consumo, se informa resultado incierto sin afirmar éxito ni intactitud. Tras confirmar el cambio, se revocan todas las sesiones (`signOut({ scope: "global" })`) comprobando explícitamente errores del SDK.
+  - *Cambio voluntario (`/cuenta`):* exige reautenticación previa con contraseña actual mediante cliente efímero (`verifyCurrentPasswordCredential`) y revoca sesiones en otros dispositivos (`signOut({ scope: "others" })`), diferenciando advertencias si la revocación remota falla.
+- **Logout resiliente (`POST /api/auth/logout` y `logoutAction`):** Protegido con verificación estricta CSRF (`Origin`/`Referer` contra `APP_URL`) y rate limiting en la revocación remota. Ante rate limit (`429`), fallo de PostgreSQL (`503`) o fallo de Supabase Auth (`502` / `logout_remote_incomplete`), siempre se eliminan las cookies locales de sesión (`sb-*`, `tb_recovery_proof`, `tb_recovery_intent`), diferenciando cierre local de revocación remota.
+- **Autorización y MFA administrativo:** `public.profiles` impide autoasignación/escalamiento de `platform_role` con triple barrera (schema Zod, `GRANT UPDATE` por columna y trigger `BEFORE INSERT OR UPDATE` + `FORCE RLS`). El MFA TOTP obligatorio de nivel `AAL2` para `platform_admin` y `authorize()` centralizado se implementan en **Fase 2.2**.
 ---
 
 ## 3. Diseño de seguridad del acceso por DNI y códigos de crédito
@@ -60,12 +67,13 @@ Usar Supabase Auth mediante servidor, con cookies Secure, HttpOnly y SameSite=La
 
 ## 4. Estándares criptográficos y gestión de secretos
 
-- **Fail-fast al arranque (`src/lib/env.ts`):** Todas las variables críticas son obligatorias sin valores por defecto:
-  - `DATABASE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`
-  - `ENCRYPTION_KEY` (32 bytes en hex/base64 para AES-256-GCM)
-  - `DNI_PEPPER`, `OTP_PEPPER`, `CREDIT_PEPPER`, `PORTAL_SESSION_SECRET` (mín. 32 bytes de entropía cada uno)
-  - `RESEND_API_KEY`, `ADMIN_NOTIFICATION_EMAIL`, `CRON_SECRET`
-  - En MVP 1B: `MP_CLIENT_ID`, `MP_CLIENT_SECRET`, `MP_WEBHOOK_SECRET`
+- **Fail-fast al arranque (`src/lib/env.ts` y `src/instrumentation.ts`):** Todas las variables críticas son obligatorias sin valores por defecto:
+  - `APP_URL`, `DATABASE_URL` (rol `turnosbahia_app`, sin `BYPASSRLS`), `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (`sb_publishable_*`, con compatibilidad controlada para `NEXT_PUBLIC_SUPABASE_ANON_KEY`).
+  - Rechazo fail-fast de cualquier clave privilegiada (`sb_secret_*` o JWT cuyo `role` no sea `anon`) en variables públicas; el arranque web también aborta si detecta `DATABASE_MIGRATION_URL`, `SUPABASE_ADMIN_DB_URL`, `SUPABASE_SERVICE_ROLE_KEY` o `SUPABASE_SECRET_KEY`.
+  - Exigencia de `https://` en `APP_URL` y `NEXT_PUBLIC_SUPABASE_URL` y de `TRUSTED_PROXY_MODE` (`vercel` o `reverse_proxy`) para todo host no loopback (`MEDIUM-01`/`MEDIUM-04`).
+  - `ENCRYPTION_KEY` (64 hex chars / 32 bytes para AES-256-GCM) y `ENCRYPTION_KEY_VERSION`
+  - `DNI_PEPPER`, `OTP_PEPPER`, `CREDIT_PEPPER`, `PORTAL_SESSION_SECRET`, `CRON_SECRET` (mín. 32 caracteres de entropía cada uno)
+  - Diferidas a sus respectivas fases: `RESEND_API_KEY`, `ADMIN_NOTIFICATION_EMAIL` (Fase 2.4+); `MP_CLIENT_ID`, `MP_CLIENT_SECRET`, `MP_WEBHOOK_SECRET` (MVP 1B).
 - **Algoritmos permitidos:**
   - Cifrado simétrico en reposo (tokens OAuth MP, DNI cifrado): **AES-256-GCM** con IV aleatorio de 96 bits por operación + `auth_tag` + `key_version`.
   - Hashing indexado / firmas / webhooks: **HMAC-SHA256** verificado con `crypto.timingSafeEqual`.
@@ -88,7 +96,7 @@ Usar Supabase Auth mediante servidor, con cookies Secure, HttpOnly y SameSite=La
   - `Referrer-Policy: strict-origin-when-cross-origin`
   - `Permissions-Policy: camera=(), microphone=(), geolocation=()`
   - `Content-Security-Policy` restrictiva evitando `unsafe-eval`.
-- **Rate Limiting:** Aplicado en `/api/auth/*`, solicitud y verificación de OTP (`/mi-turno`), creación de reservas/holds y búsqueda pública.
+- **Rate Limiting (`ADR-016`):** Respaldado atómicamente por PostgreSQL (`private.rate_limit_buckets` + `private.consume_rate_limit`, claves HMAC-SHA256 sin PII en claro) y frontera explícita de proxies (`TRUSTED_PROXY_MODE`: `none` exclusivo loopback local sin confiar en headers del cliente, `vercel` priorizando `x-vercel-forwarded-for`, o `reverse_proxy` leyendo `x-forwarded-for` desde la derecha según `TRUSTED_PROXY_HOPS`, con normalización estricta IPv4/IPv6). Aplicado en Server Actions de autenticación, `/api/auth/callback` y revocación remota en `/api/auth/logout` (y se extenderá a `/mi-turno`, reservas/holds y búsqueda pública en sus fases).
 
 ### 5.1 Retención y minimización
 - No persistir DNI reversible salvo finalidad justificada y autorizada. Limitar las notas del MVP a información operativa, sin datos clínicos. Restringir su lectura a dueños autorizados.

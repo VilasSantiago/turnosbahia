@@ -62,7 +62,7 @@ erDiagram
 
 | Tabla | Columnas principales | Constraints / Notas |
 | :--- | :--- | :--- |
-| **`profiles`** | `id uuid PK` (ref `auth.users`), `platform_role text` (`user \| platform_admin`), `full_name text`, `phone text`, `dni_hash text`, `dni_encrypted text NULL`, `created_at timestamptz` | `CHECK (platform_role IN ('user','platform_admin'))`. Índice en `dni_hash`. |
+| **`profiles`** *(implementada en Fase 2.1 — `0001` + `01-profiles-auth-fk.sql`)* | `id uuid PK` (FK física `profiles_id_auth_users_fkey` a `auth.users(id) ON DELETE RESTRICT` vía `ADR-014`), `platform_role text NOT NULL DEFAULT 'user'` (`user \| platform_admin`), `full_name text NOT NULL`, `phone text NULL`, `created_at timestamptz`, `updated_at timestamptz` *(columnas `dni_hash` / `dni_encrypted` diferidas a Fase 5A)* | `CHECK (platform_role IN ('user','platform_admin'))`, `CHECK` de longitud en `full_name` (2..100) y `phone` (6..30). `FORCE ROW LEVEL SECURITY` (`profiles_select_own`, `profiles_insert_own`, `profiles_update_own`, `profiles_migrator_maintenance`), `GRANT UPDATE (full_name, phone, updated_at)` por columna a `turnosbahia_app` y trigger `BEFORE INSERT OR UPDATE` `private.prevent_profile_role_self_escalation()` (`42501`). Revocado todo acceso directo a `PUBLIC`, `anon`, `authenticated` y `turnosbahia_portal`. |
 | **`categories`** | `id bigint PK`, `slug text UNIQUE`, `name text`, `active boolean`, `sort_order int` | Administrada por `platform_admin`. |
 | **`plans`** | `id bigint PK`, `code text UNIQUE` (`free \| pro \| unlimited`), `name text`, `monthly_booking_limit int` (NULL = ilimitado), `max_professionals_included int`, `extra_professional_allowed boolean`, `deposits_enabled boolean`, `directory_priority int` | Parametriza límites (ej. Free=15, Pro=50, Unlimited=NULL) sin redeploy. |
 
@@ -110,6 +110,8 @@ erDiagram
 | **`webhook_events`** | id, provider, external_event_id, resource_id, account_context, payload_hash, status, attempts, lease_until, next_run_at, processed_at, created_at | UNIQUE (provider, external_event_id) deduplica recepción. Procesamiento recuperable según Arquitectura §6. |
 | **`notification_outbox`** | `id bigint PK`, `idempotency_key text UNIQUE`, `establishment_id bigint NULL`, `booking_id bigint NULL`, `type text`, `channel text DEFAULT 'email'`, `recipient text`, `payload_json jsonb`, `scheduled_for timestamptz`, `status text` (`pending \| processing \| sent \| cancelled \| dead_letter`), `attempts smallint DEFAULT 0`, `last_error text NULL`, `sent_at timestamptz NULL` | Índice parcial `(scheduled_for) WHERE status = 'pending'`. Consumo con `FOR UPDATE SKIP LOCKED`. |
 | **`audit_logs`** | `id bigint PK`, `actor_user_id uuid NULL`, `actor_role text`, `establishment_id bigint NULL`, `action text`, `target_type text`, `target_id text`, `metadata_json jsonb`, `created_at timestamptz` | Solo inserción (*append-only*), sin PII sensible en `metadata_json`. |
+| **`private.rate_limit_buckets`** *(implementada en Fase 2.1 — `0001`)* | `bucket_key text PK`, `attempts integer CHECK (attempts >= 0)`, `window_expires_at timestamptz`, `updated_at timestamptz` | Esquema interno `private` (sin acceso directo de `PUBLIC`, `anon`, `authenticated`, `turnosbahia_app` ni `turnosbahia_portal`). Índice `rate_limit_buckets_expires_idx (window_expires_at)`. Acceso exclusivo vía función atómica `SECURITY DEFINER` `private.consume_rate_limit(p_bucket_key, p_max_attempts, p_window_seconds)` (`SET search_path = ''`, purga acotada `LIMIT 50 FOR UPDATE SKIP LOCKED`, `EXECUTE` solo `turnosbahia_app`). |
+| **`private.recovery_authorizations`** *(implementada en Fase 2.1 — `0002`)* | `token_hash text PK` (`CHECK (token_hash ~ '^[0-9a-f]{64}$')`), `user_id uuid NOT NULL`, `session_id uuid NOT NULL`, `expires_at timestamptz NOT NULL`, `consumed_at timestamptz NULL`, `created_at timestamptz NOT NULL` | Esquema interno `private`, propietaria `turnosbahia_migrator`, sin acceso directo de roles runtime/Data API. `CHECK (expires_at > created_at)`. Índice único parcial `recovery_authorizations_one_active_per_user_uidx (user_id) WHERE consumed_at IS NULL` + `recovery_authorizations_expires_idx (expires_at)`. Acceso exclusivo vía 3 funciones `SECURITY DEFINER` (`SET search_path = ''`, `EXECUTE` solo `turnosbahia_app`): `private.issue_recovery_authorization` (`pg_advisory_xact_lock` por usuario + purga acotada + invalidación de pendientes previas), `private.verify_recovery_authorization` (solo lectura) y `private.consume_recovery_authorization` (consumo atómico e irreversible antes de `updateUser()`, sin lease ni reactivación). |
 
 
 ### 3.6 Reglas vinculantes para las tablas anteriores
@@ -170,9 +172,13 @@ Aplicando `security-rls-basics.md` y `security-rls-performance.md`:
 
 - Todas las tablas privadas de tenant llevan `ENABLE ROW LEVEL SECURITY` y `FORCE ROW LEVEL SECURITY`.
 - Funciones helper en esquema no expuesto `private` con `SECURITY DEFINER`, `SET search_path = ''`, verificación explícita de `(select auth.uid())` y `REVOKE EXECUTE ... FROM PUBLIC`:
-  - `private.is_establishment_member(target_establishment_id bigint)`
-  - `private.is_establishment_owner(target_establishment_id bigint)`
-  - `private.is_platform_admin()`
+  - `private.current_actor_uid()` *(implementada en Fase 1 — `0000`)*
+  - `private.prevent_profile_role_self_escalation()` *(trigger `BEFORE INSERT OR UPDATE`, implementada en Fase 2.1 — `0001`)*
+  - `private.consume_rate_limit(...)` *(implementada en Fase 2.1 — `0001`)*
+  - `private.issue_recovery_authorization(...)`, `private.verify_recovery_authorization(...)`, `private.consume_recovery_authorization(...)` *(implementadas en Fase 2.1 — `0002`)*
+  - `private.is_establishment_member(target_establishment_id bigint)` *(Fase 2.3)*
+  - `private.is_establishment_owner(target_establishment_id bigint)` *(Fase 2.3)*
+  - `private.is_platform_admin()` *(Fase 2.2)*
 - Evaluar una vez por consulta solo expresiones independientes de la fila. Medir funciones correlacionadas con EXPLAIN. Otorgar EXECUTE únicamente a roles que usen cada helper y comprobar que su propietario tenga permisos mínimos sin recursión de políticas.
 - Separar rol migrador, público limitado, aplicación autenticada sin BYPASSRLS ni propiedad de tablas, portal restringido y procesos internos con privilegios por tarea. Reservar credenciales elevadas fuera del flujo de usuario. Revocar acceso directo de anon y authenticated a tablas de negocio vía Data API, incluidos desafíos, sesiones, identidades, pagos, eventos y outbox.
 - En cada transacción Drizzle validar previamente la sesión en servidor, establecer rol permitido y claims verificados localmente a la transacción para auth.uid(). Para el portal establecer la identidad desde sesión válida en contexto local independiente. Sin contexto válido denegar datos privados. No aceptar claims del formulario ni conservar estado de sesión en el pool.

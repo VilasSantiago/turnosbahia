@@ -20,14 +20,31 @@ major_version = 17
 enabled = false
 
 [local_smtp]
-enabled = false
+# Mailpit habilitado EXCLUSIVAMENTE en entornos local y CI (MEDIUM-02)
+enabled = true
+port = 54324
 
 [auth]
 enabled = true
-site_url = "http://localhost:3000"
-additional_redirect_urls = ["http://127.0.0.1:3000"]
+site_url = "http://127.0.0.1:3000"
+additional_redirect_urls = [
+  "http://localhost:3000",
+  "http://localhost:3000/**",
+  "http://127.0.0.1:3000/**",
+  "http://localhost:3100",
+  "http://localhost:3100/**",
+  "http://127.0.0.1:3100",
+  "http://127.0.0.1:3100/**",
+]
 jwt_expiry = 3600
 enable_signup = true
+
+[auth.email]
+enabled = true
+double_confirm_changes = true
+enable_confirmations = true
+secure_password_change = false
+max_frequency = "1s"
 
 [storage]
 enabled = false

@@ -4,6 +4,8 @@ export const TEST_UNIT_ENV = {
   NODE_ENV: "test",
   APP_URL: "http://localhost:3000",
   DATABASE_URL: "postgresql://turnosbahia_app@127.0.0.1:54322/postgres",
+  NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54321",
+  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test_key_local_only",
   ENCRYPTION_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
   ENCRYPTION_KEY_VERSION: "1",
   DNI_PEPPER: "test-only-dni-pepper-minimum-32-bytes!!",

@@ -40,7 +40,7 @@ export default defineConfig({
     },
     {
       name: "mobile-chromium",
-      testIgnore: /health-degraded\.spec\.ts/,
+      testIgnore: /(health-degraded|auth-security)\.spec\.ts/,
       use: {
         ...devices["Pixel 7"],
         viewport: { width: 390, height: 844 },
@@ -63,6 +63,12 @@ export default defineConfig({
             PORT: String(port),
             APP_URL: baseURL,
             DATABASE_URL: requireDatabaseUrl(),
+            NEXT_PUBLIC_SUPABASE_URL:
+              process.env.NEXT_PUBLIC_SUPABASE_URL ?? "http://127.0.0.1:54321",
+            NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:
+              process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ??
+              process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??
+              "",
             ENCRYPTION_KEY: process.env.ENCRYPTION_KEY ?? ephemeralHex(32),
             ENCRYPTION_KEY_VERSION: process.env.ENCRYPTION_KEY_VERSION ?? "1",
             DNI_PEPPER: process.env.DNI_PEPPER ?? ephemeralHex(32),

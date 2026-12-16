@@ -43,8 +43,8 @@ jobs:
         with:
           version: latest
 
-      - name: Start Supabase local stack (PostgreSQL 17 + Auth)
-        run: supabase start --exclude realtime,storage-api,imgproxy,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+      - name: Start Supabase local stack (PostgreSQL 17 + Auth + Mailpit)
+        run: supabase start --exclude realtime,storage-api,imgproxy,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
 
       - name: Bootstrap separated DB roles (zero password echo, scoped credentials)
         id: bootstrap
@@ -61,6 +61,9 @@ jobs:
           CREDIT_PEPPER_VAL="$(openssl rand -hex 32)"
           PORTAL_SECRET_VAL="$(openssl rand -hex 32)"
           CRON_SECRET_VAL="$(openssl rand -hex 32)"
+          SUPA_STATUS_JSON="$(supabase status -o json)"
+          SUPA_API_URL="$(node -e 'const raw = process.argv[1]; const s = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1)); console.log(s.API_URL || "http://127.0.0.1:54321");' "$SUPA_STATUS_JSON")"
+          SUPA_PUB_KEY="$(node -e 'const raw = process.argv[1]; const s = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1)); console.log(s.PUBLISHABLE_KEY || s.ANON_KEY || "");' "$SUPA_STATUS_JSON")"
 
           echo "::add-mask::$MIGRATOR_PWD"
           echo "::add-mask::$APP_PWD"
@@ -82,6 +85,8 @@ jobs:
           # como output enmascarado a los dos pasos que la requieren (migrate e integration).
           echo "migration_url=$MIGRATOR_URL" >> "$GITHUB_OUTPUT"
           echo "app_db_url=$APP_URL_DB" >> "$GITHUB_OUTPUT"
+          echo "supabase_url=$SUPA_API_URL" >> "$GITHUB_OUTPUT"
+          echo "supabase_publishable_key=$SUPA_PUB_KEY" >> "$GITHUB_OUTPUT"
           echo "encryption_key=$ENCRYPTION_KEY_VAL" >> "$GITHUB_OUTPUT"
           echo "dni_pepper=$DNI_PEPPER_VAL" >> "$GITHUB_OUTPUT"
           echo "otp_pepper=$OTP_PEPPER_VAL" >> "$GITHUB_OUTPUT"
@@ -89,19 +94,24 @@ jobs:
           echo "portal_secret=$PORTAL_SECRET_VAL" >> "$GITHUB_OUTPUT"
           echo "cron_secret=$CRON_SECRET_VAL" >> "$GITHUB_OUTPUT"
 
-      - name: Run Drizzle SQL migrations (migrator role only)
+      - name: Run Drizzle SQL migrations and ADR-014 FK bootstrap (idempotent)
         env:
           DATABASE_MIGRATION_URL: ${{ steps.bootstrap.outputs.migration_url }}
+          SUPABASE_ADMIN_DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
         run: |
           npm run db:migrate
           npm run db:migrate
+          psql -q "$SUPABASE_ADMIN_DB_URL" -f supabase/bootstrap/01-profiles-auth-fk.sql
+          psql -q "$SUPABASE_ADMIN_DB_URL" -f supabase/bootstrap/01-profiles-auth-fk.sql
 
-      - name: Integration tests against real Supabase PostgreSQL
+      - name: Integration tests against real Supabase PostgreSQL and Auth
         env:
           NODE_ENV: test
           APP_URL: http://127.0.0.1:3100
           DATABASE_MIGRATION_URL: ${{ steps.bootstrap.outputs.migration_url }}
           DATABASE_URL: ${{ steps.bootstrap.outputs.app_db_url }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ steps.bootstrap.outputs.supabase_url }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ steps.bootstrap.outputs.supabase_publishable_key }}
           ENCRYPTION_KEY: ${{ steps.bootstrap.outputs.encryption_key }}
           ENCRYPTION_KEY_VERSION: "1"
           DNI_PEPPER: ${{ steps.bootstrap.outputs.dni_pepper }}
@@ -123,10 +133,12 @@ jobs:
       - name: Install Playwright Chromium and OS dependencies
         run: npx playwright install --with-deps chromium
 
-      - name: Verify standalone server (healthy 200, degraded 503, fail-fast) with Playwright E2E
+      - name: Verify standalone server (healthy 200, degraded 503, fail-fast, auth E2E) with Playwright
         env:
           NODE_ENV: production
           DATABASE_URL: ${{ steps.bootstrap.outputs.app_db_url }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ steps.bootstrap.outputs.supabase_url }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ steps.bootstrap.outputs.supabase_publishable_key }}
           ENCRYPTION_KEY: ${{ steps.bootstrap.outputs.encryption_key }}
           ENCRYPTION_KEY_VERSION: "1"
           DNI_PEPPER: ${{ steps.bootstrap.outputs.dni_pepper }}

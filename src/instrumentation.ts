@@ -3,6 +3,8 @@ import { parseRuntimeEnv } from "@/lib/env";
 const FORBIDDEN_WEB_RUNTIME_ENV_KEYS = [
   "DATABASE_MIGRATION_URL",
   "SUPABASE_ADMIN_DB_URL",
+  "SUPABASE_SERVICE_ROLE_KEY",
+  "SUPABASE_SECRET_KEY",
 ] as const;
 
 export class RuntimeEnvIsolationError extends Error {
