@@ -10,12 +10,9 @@ build/
 dist/
 
 # Environment variables (NEVER commit secrets)
-.env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
-.env*.local
+.env*
+!.env.example
+!.env.migration.example
 
 # Testing & coverage
 coverage/
@@ -37,6 +34,7 @@ next-env.d.ts
 
 # Supabase local temp
 supabase/.temp/
+supabase/.branches/
 
 # Vercel local link
 .vercel/

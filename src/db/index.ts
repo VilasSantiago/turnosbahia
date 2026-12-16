@@ -1,0 +1,42 @@
+import "server-only";
+import { sql } from "drizzle-orm";
+import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
+import postgres, { type Sql } from "postgres";
+import { getRuntimeEnv } from "@/lib/env";
+import * as schema from "./schema";
+
+export type RuntimeDb = PostgresJsDatabase<typeof schema>;
+
+let runtimeSqlClient: Sql | null = null;
+let runtimeDrizzleDb: RuntimeDb | null = null;
+
+/**
+ * Cliente PostgreSQL exclusivo del runtime web (H-02).
+ * Utiliza únicamente DATABASE_URL (rol turnosbahia_app sin BYPASSRLS ni propiedad de tablas)
+ * y prepare: false para compatibilidad con Transaction Pooler (Supavisor / PgBouncer).
+ */
+export function getRuntimeSql(): Sql {
+  if (!runtimeSqlClient) {
+    const env = getRuntimeEnv();
+    runtimeSqlClient = postgres(env.DATABASE_URL, {
+      prepare: false,
+      max: 10,
+      idle_timeout: 20,
+      connect_timeout: 5,
+    });
+  }
+  return runtimeSqlClient;
+}
+
+export function getRuntimeDb(): RuntimeDb {
+  if (!runtimeDrizzleDb) {
+    runtimeDrizzleDb = drizzle(getRuntimeSql(), { schema });
+  }
+  return runtimeDrizzleDb;
+}
+
+export async function checkDatabaseHealth(): Promise<{ ok: boolean }> {
+  const db = getRuntimeDb();
+  const rows = await db.execute(sql`SELECT 1 AS alive`);
+  return { ok: rows.length === 1 };
+}

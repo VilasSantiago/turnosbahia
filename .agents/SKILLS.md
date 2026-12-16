@@ -19,12 +19,14 @@ Este documento registra las skills locales instaladas para **Turnos Bahía**, su
 | `insecure-defaults` | `trailofbits/skills` (`plugins/insecure-defaults`) | `c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5` | CC-BY-SA-4.0 | `SKILL.md` (adaptado), `references/*.md` (6), `references/*.json` (6), `UPSTREAM_LICENSE.txt` | **Adaptación de seguridad:** upstream contenía 4 archivos ejecutables JS/shell específicos de Claude Code (`workflows/audit.js`, `tests/*`) y `commands/audit.md` dependiente de `${CLAUDE_PLUGIN_ROOT}`. Todos los ejecutables fueron excluidos; se conservó el corpus verbatim de 6 categorías y se redactó `SKILL.md` portable para Antigravity y Codex respetando CC-BY-SA-4.0. |
 | `differential-review` | `trailofbits/skills` (`plugins/differential-review/skills/differential-review`) | `c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5` | CC-BY-SA-4.0 | `SKILL.md`, `methodology.md`, `adversarial.md`, `patterns.md`, `reporting.md`, `agents/openai.yaml`, `assets/trail-of-bits-mark.svg`, `UPSTREAM_LICENSE.txt` | 0 ejecutables, 0 Unicode oculto. Instalada verbatim. En `AGENTS.md` se restringe la ubicación de reportes al proyecto (nunca Escritorio ni `~/.claude/`). |
 | `test-driven-development` | `obra/superpowers` (`skills/test-driven-development`) | `522986dabe61efd8bee711a6ffe30df679cf6195` | MIT | `SKILL.md`, `writing-good-tests.md`, `UPSTREAM_LICENSE.txt` | 0 ejecutables, 0 Unicode oculto. Instalada aislada (sin hooks ni otras skills de `superpowers`). |
+| `vercel-react-best-practices` | `vercel-labs/agent-skills` (`skills/react-best-practices`) | `18e8440f8e9eebe072fe1617bf19af957e942a97` | MIT *(declarada en frontmatter de `SKILL.md`; sin archivo `LICENSE` en raíz upstream)* | `SKILL.md`, `REFERENCE.md`, `README.md`, `metadata.json`, `rules/*.md` (72 archivos) | v1.0.0 verbatim (76 archivos: 75 `.md` + 1 `.json`). 0 ejecutables, 0 Unicode oculto, 0 descargas de red. Sujeta a restricciones de seguridad de Codex en `AGENTS.md` (prohibido caché global de datos privados, `after()` como reemplazo de outbox, almacenamiento de secretos/PII en `localStorage`/`sessionStorage`, instalación no aprobada de `swr`/`better-all`/`lru-cache` e inline scripts incompatibles con CSP). |
 
-## Skills diferidas intencionalmente
+## Skills descartadas o diferidas intencionalmente
 
-- **Mercado Pago (`mp-integrate`, `mp-webhooks`, `mp-review`):** Se evaluará su instalación (preferentemente solo referencias locales auditadas o con autorización explícita si se usa MCP) cuando se inicie la vertical de integración de pagos.
-- **Skills específicas de framework frontend/backend/ORM/E2E** (ej. React/Next.js, Playwright): Se evaluarán una vez definido y aprobado el stack tecnológico.
-- **Plugins globales del Marketplace de Antigravity:** Descartados por ahora para evitar instalaciones globales no compartidas con Codex.
+- **`next-best-practices`:** **Descartada** como instalación independiente debido a su discontinuación oficial.
+- **Playwright:** **Diferida** hasta la preparación de pruebas E2E.
+- **Mercado Pago (`mp-integrate`, `mp-webhooks`, `mp-review`):** **Diferida** hasta la Fase 6 (vertical de integración de pagos), previa auditoría y aprobación explícita.
+- **Plugins globales del Marketplace de Antigravity:** **Descartados** para evitar instalaciones globales no compartidas con Codex.
 
 ## Política de mantenimiento y actualización
 

@@ -23,6 +23,9 @@ Este documento define el modelo entidad-relación, tipos de datos, restricciones
 
 ```mermaid
 erDiagram
+    client_identities ||--o{ portal_sessions : authenticates
+    client_identities |o--o{ bookings : verifies
+    client_identities ||--o{ deposit_credits : owns
     profiles ||--o{ establishment_members : belongs
     categories ||--o{ establishments : classifies
     plans ||--o{ establishment_subscriptions : defines
@@ -46,6 +49,8 @@ erDiagram
 
     bookings ||--o{ booking_addons : snapshots
     bookings ||--o{ payment_attempts : attempts
+    payment_attempts ||--o{ payments : receives
+    payments ||--o{ payment_incidents : generates
     bookings ||--o| deposit_credits : originates
 ```
 
@@ -57,7 +62,7 @@ erDiagram
 
 | Tabla | Columnas principales | Constraints / Notas |
 | :--- | :--- | :--- |
-| **`profiles`** | `id uuid PK` (ref `auth.users`), `platform_role text` (`user \| platform_admin`), `full_name text`, `phone text`, `dni_hash text`, `dni_encrypted text`, `created_at timestamptz` | `CHECK (platform_role IN ('user','platform_admin'))`. Índice en `dni_hash`. |
+| **`profiles`** | `id uuid PK` (ref `auth.users`), `platform_role text` (`user \| platform_admin`), `full_name text`, `phone text`, `dni_hash text`, `dni_encrypted text NULL`, `created_at timestamptz` | `CHECK (platform_role IN ('user','platform_admin'))`. Índice en `dni_hash`. |
 | **`categories`** | `id bigint PK`, `slug text UNIQUE`, `name text`, `active boolean`, `sort_order int` | Administrada por `platform_admin`. |
 | **`plans`** | `id bigint PK`, `code text UNIQUE` (`free \| pro \| unlimited`), `name text`, `monthly_booking_limit int` (NULL = ilimitado), `max_professionals_included int`, `extra_professional_allowed boolean`, `deposits_enabled boolean`, `directory_priority int` | Parametriza límites (ej. Free=15, Pro=50, Unlimited=NULL) sin redeploy. |
 
@@ -86,23 +91,34 @@ erDiagram
 
 | Tabla | Columnas principales | Constraints / Notas |
 | :--- | :--- | :--- |
-| **`establishment_clients`** | `id bigint PK`, `establishment_id bigint FK`, `client_dni_hash text`, `client_dni_encrypted text`, `full_name text`, `email text`, `phone text`, `notes text`, `is_blocked boolean DEFAULT false` | `UNIQUE (establishment_id, client_dni_hash)`. Cartera aislada por tenant. |
+| **`establishment_clients`** | `id bigint PK`, `establishment_id bigint FK`, `client_dni_hash text`, `client_dni_encrypted text NULL`, `full_name text`, `email text`, `phone text`, `notes text`, `is_blocked boolean DEFAULT false` | `UNIQUE (establishment_id, client_dni_hash)`. Cartera aislada por tenant. |
 | **`bookings`** | `id bigint PK`, `public_id uuid UNIQUE`, `establishment_id bigint FK`, `professional_id bigint FK`, `service_id bigint FK`, `client_user_id uuid NULL`, `client_dni_hash text`, `client_name text`, `client_email text`, `client_phone text`, `source text` (`online \| manual_walkin`), `starts_at timestamptz`, `ends_at timestamptz`, `time_range tstzrange GENERATED ALWAYS AS (tstzrange(starts_at, ends_at, '[)')) STORED`, `status text`, `hold_expires_at timestamptz NULL`, `payment_status text` (`none \| pending \| paid \| covered_by_credit`), `counts_toward_quota boolean DEFAULT true`, `reschedule_count int DEFAULT 0`, `deposit_policy_accepted_at timestamptz NULL`, **snapshots inmutables** (`snapshot_service_name`, `snapshot_pricing_mode`, `snapshot_duration_minutes`, `snapshot_buffer_minutes`, `snapshot_base_price`, `snapshot_addons_total`, `snapshot_total_price`, `snapshot_deposit_amount`, `snapshot_currency`, `snapshot_cancellation_window_hours`), `cancelled_at timestamptz NULL`, `created_at timestamptz` | **Constraint anti-double-booking `bookings_no_overlap`** (ver sección 4). `CHECK (starts_at < ends_at)`. |
 | **`booking_addons`** | `id bigint PK`, `booking_id bigint FK`, `addon_id bigint NULL FK`, `snapshot_name text`, `snapshot_extra_duration_minutes int`, `snapshot_extra_price numeric(12,2)` | Congela adicionales contratados en la reserva. |
 | **`deposit_credits`** | `id bigint PK`, `public_id uuid UNIQUE`, `establishment_id bigint FK`, `origin_booking_id bigint UNIQUE FK`, `client_dni_hash text`, `code_hash text UNIQUE`, `code_last4 text`, `original_deposit_amount numeric(12,2)`, `covers_full_next_deposit boolean DEFAULT true`, `status text` (`active \| redeemed \| expired \| voided`), `redeemed_booking_id bigint NULL UNIQUE FK`, `expires_at timestamptz NOT NULL`, `redeemed_at timestamptz NULL`, `created_at timestamptz` | `expires_at` = emisión + **30 días corridos**. `CHECK ((status = 'redeemed') = (redeemed_booking_id IS NOT NULL))`. |
 | **`mp_accounts`** | `id bigint PK`, `establishment_id bigint UNIQUE FK`, `mp_user_id text`, `access_token_encrypted text`, `refresh_token_encrypted text`, `token_expires_at timestamptz`, `encryption_key_version smallint DEFAULT 1`, `status text` (`active \| revoked \| error`) | Cifrado AES-256-GCM en aplicación. Nunca expuesto a frontend ni a Admin. |
-| **`payment_attempts`** | `id bigint PK`, `booking_id bigint FK`, `establishment_id bigint FK`, `provider text DEFAULT 'mercadopago'`, `mp_preference_id text`, `mp_payment_id text NULL UNIQUE`, `expected_amount numeric(12,2)`, `paid_amount numeric(12,2) NULL`, `currency text DEFAULT 'ARS'`, `status text` (`created \| approved \| rejected \| expired \| late_conflict`), `created_at timestamptz` | Trazabilidad completa de intentos y detección de pagos tardíos. |
+| **`payment_attempts`** | id, booking_id, establishment_id, provider, external_reference UNIQUE, expected_collector_id, environment, mp_preference_id, expected_amount, currency, status, reconciliation_status, created_at | Un intento puede recibir varios pagos. Estados según Arquitectura §6. |
+| **`payments`** | id, establishment_id, attempt_id, booking_id, provider, mp_payment_id, paid_amount, currency, status, applied_at | UNIQUE (provider, mp_payment_id). Índice único parcial por reserva aplicada. Validar pertenencia al intento y reserva. |
+| **`payment_incidents`** | id, establishment_id, payment_id, reason, status, created_at, resolved_at | Una incidencia por pago y causa. |
 
 ### 3.5 Seguridad, webhooks, outbox y auditoría
 
 | Tabla | Columnas principales | Constraints / Notas |
 | :--- | :--- | :--- |
-| **`dni_verification_challenges`** | `id bigint PK`, `dni_hash text`, `channel text DEFAULT 'email'`, `otp_hash text`, `attempts smallint DEFAULT 0`, `expires_at timestamptz`, `consumed_at timestamptz NULL`, `created_at timestamptz` | TTL 10 min, máx. 5 intentos, limpieza periódica. |
-| **`webhook_events`** | `id bigint PK`, `provider text`, `external_event_id text`, `payload_hash text`, `status text` (`received \| processed \| ignored \| failed`), `processed_at timestamptz NULL`, `created_at timestamptz` | `UNIQUE (provider, external_event_id)` → idempotencia estricta. |
+| **`client_identities`** | id, dni_hash, email_normalized, verified_at, revoked_at | Par único verificado. No imponer unicidad global del DNI. |
+| **`portal_sessions`** | token_hash único, identity_id FK, expires_at, revoked_at | Sin lectura directa desde roles cliente. |
+| **`dni_verification_challenges`** | id, purpose, dni_hash, email_hash, booking_id FK opcional, request_id opcional, identity_id FK opcional, otp_hash, attempts, expires_at, consumed_at, created_at | Vinculación por reserva, alta previa al hold por solicitud o acceso por identidad según propósito. TTL 10 min y 5 intentos. |
+| **`webhook_events`** | id, provider, external_event_id, resource_id, account_context, payload_hash, status, attempts, lease_until, next_run_at, processed_at, created_at | UNIQUE (provider, external_event_id) deduplica recepción. Procesamiento recuperable según Arquitectura §6. |
 | **`notification_outbox`** | `id bigint PK`, `idempotency_key text UNIQUE`, `establishment_id bigint NULL`, `booking_id bigint NULL`, `type text`, `channel text DEFAULT 'email'`, `recipient text`, `payload_json jsonb`, `scheduled_for timestamptz`, `status text` (`pending \| processing \| sent \| cancelled \| dead_letter`), `attempts smallint DEFAULT 0`, `last_error text NULL`, `sent_at timestamptz NULL` | Índice parcial `(scheduled_for) WHERE status = 'pending'`. Consumo con `FOR UPDATE SKIP LOCKED`. |
 | **`audit_logs`** | `id bigint PK`, `actor_user_id uuid NULL`, `actor_role text`, `establishment_id bigint NULL`, `action text`, `target_type text`, `target_id text`, `metadata_json jsonb`, `created_at timestamptz` | Solo inserción (*append-only*), sin PII sensible en `metadata_json`. |
 
----
+
+### 3.6 Reglas vinculantes para las tablas anteriores
+
+- Añadir a bookings una FK nullable client_identity_id, asignable únicamente por vinculación verificada. Exigirla en créditos y comprobar que coincide con el origen y el destino. Si falta al emitir, conservar el derecho pendiente de vinculación en la reserva sin exponer ni habilitar el crédito a terceros. Para aceptar una seña exigir vinculación previa. En créditos añadir code_encrypted con IV, etiqueta y versión. Registrar versión, actor, momento y etapa de aceptación de la política.
+- Garantizar UNIQUE (establishment_id, id) en padres referenciados y FK compuestas con establishment_id en cada relación local. Aplicar a profesionales, miembros, servicios, adicionales, horarios, excepciones, bloqueos, reservas, créditos de origen y destino, intentos y outbox asociado a reservas. Incorporar establishment_id en professional_services y booking_addons. La reserva referencia una asignación profesional-servicio válida del mismo local. Los rangos heredan ámbito de su excepción. Si el adicional es específico, comprobar también su servicio.
+- La membresía es la autoridad de acceso. Staff requiere profesional asignado del mismo local. Evitar una segunda fuente de permisos en professionals.user_id. Cartera por DNI solo para uso interno del local, sin atribuir identidad ni sobrescribir el correo verificado.
+- Exigir NOT NULL en claves obligatorias, estados, instantes de ocupación, importes y contadores requeridos. Restringir estados a §5–6 de Arquitectura. Duraciones de servicio y overrides e intervalo de grilla positivos. Márgenes, extras, precios, anticipación, ventanas, cupos finitos y contadores no negativos. Seña activa exige tipo y valor, porcentaje en (0,100] o fijo positivo hasta el precio aplicable. Validar total y redondeo a centavos en servidor. Exigir vencimiento posterior a creación para holds y coherencia entre rango ocupado y duración con buffer. Proteger snapshots contra actualizaciones.
+- Extender payment_attempts con referencia única por intento, receptor esperado, entorno y estado de conciliación. Registrar pagos por separado con ID de proveedor único, FK compuesta al intento y una sola aplicación efectiva por reserva. Registrar incidencias por pago sin duplicar créditos. Webhooks requieren identificador de recurso, contexto de cuenta, reintentos, vencimiento de asignación y próxima ejecución. Outbox requiere token de asignación, vencimiento, ID de proveedor y versión de reserva. Proteger datos sensibles en payloads.
 
 ## 4. Constraints de concurrencia y protocolo de locks
 
@@ -129,10 +145,9 @@ BEGIN
 END $$;
 ```
 
-### 4.2 Orden determinista de Advisory Locks (cero *deadlocks*)
-Dentro de transacciones de reserva, reprogramación o creación de bloqueos (`SET LOCAL statement_timeout = '5s'`):
-1. Si la operación afecta cupo mensual (`Free`/`Pro`): `SELECT pg_advisory_xact_lock(hashtext('est_quota:' || establishment_id::text));`
-2. Luego siempre en orden ascendente de `professional_id`: `SELECT pg_advisory_xact_lock(hashtext('prof_sched:' || professional_id::text));`
+### 4.2 Orden de locks y conflictos
+Toda mutación de agenda, incluida la edición de horarios, excepciones, bloques, activación, cancelación, expiración, reprogramación y confirmación tardía, utiliza el mismo protocolo. Para cambios globales tomar primero el bloqueo del establecimiento, exclusivo para cambios de plan o suspensión y compartido para operaciones ordinarias. Después bloquear cupo si corresponde y agendas afectadas por ID ascendente, luego filas de reservas, créditos y pagos en orden estable. Usar locks transaccionales con espacios de claves separados. Aplicar timeout local acotado.
+Tras esperar, releer estado, plan, límites, asignaciones, ocupación y reglas vigentes. Rechazar modificaciones que invaliden turnos confirmados o holds vigentes hasta resolverlos explícitamente. El índice GiST de time_blocks por sí solo no excluye reservas. Reintentar la transacción completa con límite ante deadlock o error de serialización, preservando idempotencia.
 3. **Regla estricta:** usar únicamente `pg_advisory_xact_lock` (nunca de sesión) y **jamás** realizar llamadas HTTP externas dentro de la transacción.
 
 ---
@@ -141,12 +156,11 @@ Dentro de transacciones de reserva, reprogramación o creación de bloqueos (`SE
 
 - `bookings_prof_active_idx`: `(professional_id, starts_at) WHERE status IN ('pending_payment', 'confirmed')` → consulta de disponibilidad y calendario.
 - `bookings_pending_holds_idx`: `(hold_expires_at) WHERE status = 'pending_payment'` → expiración de holds y reconciliación.
-- `bookings_est_quota_idx`: `(establishment_id, created_at) WHERE counts_toward_quota = true` → verificación rápida de cupo mensual.
-- `bookings_client_dni_idx`: `(client_dni_hash, starts_at DESC)` → portal de cliente por DNI.
-- `deposit_credits_lookup_idx`: `(establishment_id, client_dni_hash) WHERE status = 'active'` → créditos disponibles.
+- Para P1 por creación, índice (establishment_id, created_at) filtrado por counts_toward_quota. Adaptar a la decisión aprobada antes de migrar.
+- Historial por (client_identity_id, starts_at DESC) y créditos activos por (establishment_id, client_identity_id).
 - `establishments_directory_idx`: `(moderation_status, city, category_id)` → búsqueda pública del directorio.
 - `notification_outbox_pending_idx`: `(scheduled_for) WHERE status = 'pending'` → worker de despacho Resend.
-- Índices B-tree explícitos en **todas las columnas FK y columnas filtradas por RLS** (`establishment_id`, `user_id`, `professional_id`).
+- Revisar índices de FK y filtros RLS contra prefijos ya cubiertos y planes de ejecución.
 
 ---
 
@@ -159,8 +173,10 @@ Aplicando `security-rls-basics.md` y `security-rls-performance.md`:
   - `private.is_establishment_member(target_establishment_id bigint)`
   - `private.is_establishment_owner(target_establishment_id bigint)`
   - `private.is_platform_admin()`
-- Todas las políticas envuelven las funciones en subconsulta `(select private.is_establishment_member(establishment_id))` para evaluación cacheada por consulta en lugar de por fila.
-- Las tablas altamente sensibles (`mp_accounts`, `dni_verification_challenges`, `webhook_events`) niegan todo acceso a roles `anon` y `authenticated`, siendo accesibles únicamente por el rol privilegiado de backend controlado desde `src/modules/`.
+- Evaluar una vez por consulta solo expresiones independientes de la fila. Medir funciones correlacionadas con EXPLAIN. Otorgar EXECUTE únicamente a roles que usen cada helper y comprobar que su propietario tenga permisos mínimos sin recursión de políticas.
+- Separar rol migrador, público limitado, aplicación autenticada sin BYPASSRLS ni propiedad de tablas, portal restringido y procesos internos con privilegios por tarea. Reservar credenciales elevadas fuera del flujo de usuario. Revocar acceso directo de anon y authenticated a tablas de negocio vía Data API, incluidos desafíos, sesiones, identidades, pagos, eventos y outbox.
+- En cada transacción Drizzle validar previamente la sesión en servidor, establecer rol permitido y claims verificados localmente a la transacción para auth.uid(). Para el portal establecer la identidad desde sesión válida en contexto local independiente. Sin contexto válido denegar datos privados. No aceptar claims del formulario ni conservar estado de sesión en el pool.
+- Exigir USING y WITH CHECK por operación. Dueño limitado a su local, staff a su agenda activa y recursos asociados, portal a registros vinculados y público solo a proyecciones aprobadas y creación acotada. Impedir modificar roles, membresías, planes o moderación fuera de operaciones autorizadas. Probar con los roles reales, incluyendo reutilización de conexión tras commit y rollback.
 
 ---
 

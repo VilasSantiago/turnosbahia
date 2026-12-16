@@ -1,0 +1,141 @@
+name: CI — Turnos Bahía
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Typecheck, Lint, Unit, Supabase Integration & Standalone E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+
+      - name: Install dependencies (no lifecycle scripts)
+        run: npm ci --ignore-scripts
+
+      - name: Typecheck (tsc --noEmit)
+        run: npm run typecheck
+
+      - name: Lint (eslint)
+        run: npm run lint
+
+      - name: Unit tests (Vitest)
+        run: npm run test:unit
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Start Supabase local stack (PostgreSQL 17 + Auth)
+        run: supabase start --exclude realtime,storage-api,imgproxy,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+
+      - name: Bootstrap separated DB roles (zero password echo, scoped credentials)
+        id: bootstrap
+        env:
+          SUPABASE_ADMIN_DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: |
+          MIGRATOR_PWD="$(openssl rand -hex 24)"
+          APP_PWD="$(openssl rand -hex 24)"
+          MIGRATOR_URL="postgresql://turnosbahia_migrator:${MIGRATOR_PWD}@127.0.0.1:54322/postgres"
+          APP_URL_DB="postgresql://turnosbahia_app:${APP_PWD}@127.0.0.1:54322/postgres"
+          ENCRYPTION_KEY_VAL="$(openssl rand -hex 32)"
+          DNI_PEPPER_VAL="$(openssl rand -hex 32)"
+          OTP_PEPPER_VAL="$(openssl rand -hex 32)"
+          CREDIT_PEPPER_VAL="$(openssl rand -hex 32)"
+          PORTAL_SECRET_VAL="$(openssl rand -hex 32)"
+          CRON_SECRET_VAL="$(openssl rand -hex 32)"
+
+          echo "::add-mask::$MIGRATOR_PWD"
+          echo "::add-mask::$APP_PWD"
+          echo "::add-mask::$MIGRATOR_URL"
+          echo "::add-mask::$APP_URL_DB"
+          echo "::add-mask::$ENCRYPTION_KEY_VAL"
+          echo "::add-mask::$DNI_PEPPER_VAL"
+          echo "::add-mask::$OTP_PEPPER_VAL"
+          echo "::add-mask::$CREDIT_PEPPER_VAL"
+          echo "::add-mask::$PORTAL_SECRET_VAL"
+          echo "::add-mask::$CRON_SECRET_VAL"
+
+          psql -q "$SUPABASE_ADMIN_DB_URL" \
+            -v migrator_password="$MIGRATOR_PWD" \
+            -v app_password="$APP_PWD" \
+            -f supabase/bootstrap/00-roles.sql
+
+          # MEDIUM-03: DATABASE_MIGRATION_URL NO se exporta a GITHUB_ENV; solo se pasa
+          # como output enmascarado a los dos pasos que la requieren (migrate e integration).
+          echo "migration_url=$MIGRATOR_URL" >> "$GITHUB_OUTPUT"
+          echo "app_db_url=$APP_URL_DB" >> "$GITHUB_OUTPUT"
+          echo "encryption_key=$ENCRYPTION_KEY_VAL" >> "$GITHUB_OUTPUT"
+          echo "dni_pepper=$DNI_PEPPER_VAL" >> "$GITHUB_OUTPUT"
+          echo "otp_pepper=$OTP_PEPPER_VAL" >> "$GITHUB_OUTPUT"
+          echo "credit_pepper=$CREDIT_PEPPER_VAL" >> "$GITHUB_OUTPUT"
+          echo "portal_secret=$PORTAL_SECRET_VAL" >> "$GITHUB_OUTPUT"
+          echo "cron_secret=$CRON_SECRET_VAL" >> "$GITHUB_OUTPUT"
+
+      - name: Run Drizzle SQL migrations (migrator role only)
+        env:
+          DATABASE_MIGRATION_URL: ${{ steps.bootstrap.outputs.migration_url }}
+        run: |
+          npm run db:migrate
+          npm run db:migrate
+
+      - name: Integration tests against real Supabase PostgreSQL
+        env:
+          NODE_ENV: test
+          APP_URL: http://127.0.0.1:3100
+          DATABASE_MIGRATION_URL: ${{ steps.bootstrap.outputs.migration_url }}
+          DATABASE_URL: ${{ steps.bootstrap.outputs.app_db_url }}
+          ENCRYPTION_KEY: ${{ steps.bootstrap.outputs.encryption_key }}
+          ENCRYPTION_KEY_VERSION: "1"
+          DNI_PEPPER: ${{ steps.bootstrap.outputs.dni_pepper }}
+          OTP_PEPPER: ${{ steps.bootstrap.outputs.otp_pepper }}
+          CREDIT_PEPPER: ${{ steps.bootstrap.outputs.credit_pepper }}
+          PORTAL_SESSION_SECRET: ${{ steps.bootstrap.outputs.portal_secret }}
+          CRON_SECRET: ${{ steps.bootstrap.outputs.cron_secret }}
+        run: npm run test:integration
+
+      - name: Build Next.js standalone bundle (without runtime or migrator credentials)
+        env:
+          NODE_ENV: production
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: |
+          npm run build
+          cp -r .next/static .next/standalone/.next/static
+          if [ -d public ]; then cp -r public .next/standalone/public; fi
+
+      - name: Install Playwright Chromium and OS dependencies
+        run: npx playwright install --with-deps chromium
+
+      - name: Verify standalone server (healthy 200, degraded 503, fail-fast) with Playwright E2E
+        env:
+          NODE_ENV: production
+          DATABASE_URL: ${{ steps.bootstrap.outputs.app_db_url }}
+          ENCRYPTION_KEY: ${{ steps.bootstrap.outputs.encryption_key }}
+          ENCRYPTION_KEY_VERSION: "1"
+          DNI_PEPPER: ${{ steps.bootstrap.outputs.dni_pepper }}
+          OTP_PEPPER: ${{ steps.bootstrap.outputs.otp_pepper }}
+          CREDIT_PEPPER: ${{ steps.bootstrap.outputs.credit_pepper }}
+          PORTAL_SESSION_SECRET: ${{ steps.bootstrap.outputs.portal_secret }}
+          CRON_SECRET: ${{ steps.bootstrap.outputs.cron_secret }}
+        run: npm run test:e2e
+
+      - name: Stop Supabase local stack
+        if: always()
+        run: supabase stop --no-backup

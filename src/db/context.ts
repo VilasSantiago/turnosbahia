@@ -1,0 +1,90 @@
+import "server-only";
+import { sql } from "drizzle-orm";
+import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
+
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export interface ActorTransactionContext {
+  userId: string;
+  jwtRole?: "authenticated";
+}
+
+export interface PortalTransactionContext {
+  portalIdentityId: bigint;
+}
+
+/**
+ * Ejecuta una transacción con claims verificados en servidor propagados de forma
+ * estrictamente local a la transacción (SET LOCAL / set_config(..., true)).
+ * Al finalizar con COMMIT o ROLLBACK, PostgreSQL descarta el contexto evitando
+ * fugas entre solicitudes que reutilicen la misma conexión física en el pool.
+ */
+export async function runWithActorContext<
+  TSchema extends Record<string, unknown>,
+  TResult,
+>(
+  db: PostgresJsDatabase<TSchema>,
+  context: ActorTransactionContext,
+  fn: (
+    tx: Parameters<Parameters<PostgresJsDatabase<TSchema>["transaction"]>[0]>[0],
+  ) => Promise<TResult>,
+): Promise<TResult> {
+  if (!UUID_REGEX.test(context.userId)) {
+    throw new Error("userId inválido para contexto transaccional");
+  }
+
+  const jwtRole = context.jwtRole ?? "authenticated";
+
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SET LOCAL statement_timeout = '5s'`);
+    await tx.execute(
+      sql`SELECT set_config('request.jwt.claim.sub', ${context.userId}, true)`,
+    );
+    await tx.execute(
+      sql`SELECT set_config('request.jwt.claim.role', ${jwtRole}, true)`,
+    );
+    await tx.execute(
+      sql`SELECT set_config('app.portal_identity_id', '', true)`,
+    );
+
+    return fn(tx);
+  });
+}
+
+/**
+ * Ejecuta una transacción bajo el rol restringido turnosbahia_portal
+ * con identidad de portal DNI verificada y contexto estrictamente local.
+ */
+export async function runWithPortalContext<
+  TSchema extends Record<string, unknown>,
+  TResult,
+>(
+  db: PostgresJsDatabase<TSchema>,
+  context: PortalTransactionContext,
+  fn: (
+    tx: Parameters<Parameters<PostgresJsDatabase<TSchema>["transaction"]>[0]>[0],
+  ) => Promise<TResult>,
+): Promise<TResult> {
+  if (context.portalIdentityId <= 0n) {
+    throw new Error("portalIdentityId debe ser un entero positivo");
+  }
+
+  const identityStr = context.portalIdentityId.toString();
+
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SET LOCAL statement_timeout = '5s'`);
+    await tx.execute(sql`SET LOCAL ROLE turnosbahia_portal`);
+    await tx.execute(
+      sql`SELECT set_config('request.jwt.claim.sub', '', true)`,
+    );
+    await tx.execute(
+      sql`SELECT set_config('request.jwt.claim.role', '', true)`,
+    );
+    await tx.execute(
+      sql`SELECT set_config('app.portal_identity_id', ${identityStr}, true)`,
+    );
+
+    return fn(tx);
+  });
+}

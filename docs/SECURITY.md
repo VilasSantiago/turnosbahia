@@ -8,7 +8,7 @@ Este documento establece el modelo de amenazas, control de acceso (RBAC), protec
 
 | Amenaza | Vector de ataque | Impacto | Mitigación arquitectónica |
 | :--- | :--- | :--- | :--- |
-| **Enumeración de DNI y robo de códigos de crédito** | Atacante prueba DNIs de Bahía Blanca en `/mi-turno` para ver reservas ajenas y robar códigos de seña. | **Crítico** (fuga PII + pérdida económica directa). | Respuesta genérica sin revelar existencia del DNI + **OTP de 6 dígitos** por email (TTL 10 min, máx. 5 intentos, rate limit) + sesión efímera `HttpOnly` + canje atómico vinculado a `(establishment_id, client_dni_hash)`. |
+| **Exposición de historial y créditos** | Un DNI puede figurar en reservas con distintos correos. | Crítico | Vinculación verificada por reserva, OTP y sesión limitada a la identidad verificada según §3. |
 | **Fuga multi-tenant (IDOR)** | Profesional A manipula `establishmentId` o `bookingId` para leer clientes o cancelar turnos del Profesional B. | **Crítico** (violación de aislamiento comercial y PII). | Defensa en 3 capas: `TenantContext` resuelto en servidor desde `establishment_members` + RLS PostgreSQL con `FORCE ROW LEVEL SECURITY` + tests anti-IDOR obligatorios. |
 | **Double-booking por condición de carrera** | Dos clientes reservan el mismo horario al milisegundo, o el profesional bloquea mientras un cliente confirma. | **Alto** (solapamiento real en el local). | `pg_advisory_xact_lock` por profesional + constraint `EXCLUDE USING gist` en PostgreSQL (`23P01` → `409 Conflict`). |
 | **Evasión de cupo mensual (Free/Pro)** | Solicitudes concurrentes superan el tope mensual (ej. turno #15). | **Alto** (evasión de monetización). | `pg_advisory_xact_lock` por establecimiento + conteo transaccional dentro de la misma TX de reserva. |
@@ -29,31 +29,32 @@ Política **deny-by-default** ejecutada por `authorize(actor, action, resource)`
 | Ver directorio y perfiles `approved` | Sí | Sí | Sí | Sí | Sí |
 | Consultar disponibilidad y crear reserva online | Sí | Sí | Sí | Sí | No |
 | Solicitar OTP por DNI (`/mi-turno`) | Sí *(rate-limited)* | Sí | — | — | — |
-| Ver historial, cancelar/reprogramar y ver/canjear créditos | No | **Solo propio `dni_hash`** | No | No | Solo lectura soporte *(auditado)* |
+| Ver historial, cancelar/reprogramar y ver/canjear créditos | No | Solo reservas y créditos vinculados a su identidad verificada | No | No | Soporte auditado con datos mínimos, sin códigos completos |
 | Gestionar propia agenda, bloqueos y turnos manuales | No | No | **Solo propio `professional_id`** | **Todo su `establishment_id`** | No |
-| CRUD servicios, horarios, profesionales, clientes del local | No | No | No | **Solo su `establishment_id`** | No |
+| CRUD general de servicios, horarios, profesionales y clientes del local | No | No | No | **Solo su `establishment_id`** | No |
 | Vincular OAuth Mercado Pago y aceptar política de señas | No | No | No | **Solo su `establishment_id` (Plan Ilimitado)** | No *(ni ve tokens)* |
 | Aprobar/suspender locales, categorías y asignar planes | No | No | No | No | **Sí *(auditado)*** |
 
+El dueño y el staff pueden cancelar turnos como profesionales dentro de su ámbito. El staff solo gestiona bloques, excepciones, horarios y estados de su agenda. El CRUD general de horarios y la cartera completa corresponden al dueño. Negar el acceso si falta asignación activa o hay discrepancias. Para solicitudes privadas ajenas devolver una respuesta indistinguible de recurso inexistente.
+
+### 2.1 Sesiones de cuenta
+Usar Supabase Auth mediante servidor, con cookies Secure, HttpOnly y SameSite=Lax. El servidor mantiene y renueva la sesión, verifica autenticidad y vigencia y protege mutaciones contra CSRF. No depender de un cliente de navegador que deba leer el refresh token. Verificar rol vigente y MFA de nivel AAL2 en cada operación administrativa, incluidas acciones directas y API. Impedir autoasignación de roles. Probar renovación, recuperación y cierre de sesión. Configurar Resend como SMTP para correos de Auth antes de probar con destinatarios externos, previa autorización. Las notificaciones de negocio siguen el outbox.
 ---
 
 ## 3. Diseño de seguridad del acceso por DNI y códigos de crédito
 
 ### 3.1 Flujo DNI + OTP (`/mi-turno`)
-1. Cliente ingresa su DNI (normalizado a 7–8 dígitos numéricos).
-2. Servidor calcula `dni_hash = HMAC-SHA256(dni_normalized, DNI_PEPPER)`.
-3. **Anti-enumeración:** Independientemente de si el `dni_hash` tiene reservas o no, el endpoint responde en tiempo similar con `200 OK` y mensaje genérico (*"Si existen reservas asociadas a este DNI, enviamos un código de verificación a tu email registrado"*).
-4. Si existen reservas asociadas con email válido:
-   - Generar OTP de 6 dígitos con `crypto.randomInt(0, 1_000_000)` (`CSPRNG`).
-   - Guardar `otp_hash = HMAC-SHA256(dni_hash + ':' + otp, OTP_PEPPER)` en `dni_verification_challenges` con `expires_at = now() + 10 min`, `attempts = 0`.
-   - Encolar envío vía Resend.
-5. **Validación:** Máximo 5 intentos por desafío; tras 5 fallos, invalidar el desafío inmediatamente. Comparación en tiempo constante (`crypto.timingSafeEqual`).
-6. **Sesión efímera:** Emitir token firmado (JWT HS256 o token opaco en BD) en cookie `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/`, TTL **30 minutos**, con scope estricto `dni_portal` vinculado al `dni_hash`.
+1. Solicitar DNI y correo. Normalizar DNI (7–8 dígitos) y calcular HMAC con DNI_PEPPER. El correo ingresado o cargado por un profesional es solo un dato de contacto. Verificar un correo demuestra control del buzón, no titularidad civil del DNI.
+2. En el alta o reclamo de una reserva, emitir un desafío de vinculación para esa reserva y su correo de origen. Para señas, ligar el desafío a un identificador de solicitud de un solo uso antes del hold y transferir el vínculo a la reserva al crearla. Tras validarlo, asociar solo esa reserva a la identidad del par DNI y correo verificado. Las reservas manuales requieren la misma prueba. No agrupar registros previos por coincidencia de DNI ni cambiar el destinatario desde una reserva posterior. Una cuenta Supabase tampoco hereda historial por declarar un DNI.
+3. Para entrar al portal enviar el OTP exclusivamente al correo ya vinculado al par. Responder siempre 200 con mensaje y tiempos comparables, sin indicar existencia de DNI, correo ni combinación. Aplicar límites compartidos entre instancias por IP, par y DNI, también al reenviar.
+4. Generar seis dígitos con CSPRNG. Guardar HMAC con OTP_PEPPER que incluya desafío, propósito, par y reserva cuando corresponda. Encolar el secreto cifrado con prioridad y caducidad. Invalidar desafíos anteriores del mismo ámbito al reenviar. TTL 10 minutos. Comparar en tiempo constante y actualizar intentos o consumir una sola vez en operación atómica, incluso bajo concurrencia. Invalidar al quinto fallo.
+5. Solo tras verificar, emitir sesión opaca revocable de 30 minutos, cookie HttpOnly, Secure, SameSite=Lax, Path=/, ámbito dni_portal. Guardar únicamente el hash del token. Derivar del servidor la identidad para cada consulta, cancelación o canje. La sesión de cuenta opcional exige el mismo vínculo verificado.
+6. Para cambiar correo probar ambos buzones, invalidar sesiones y auditar el cambio. Si falta acceso o existe conflicto, suspender la transferencia hasta recuperación asistida con verificación independiente. Nunca fusionar historiales automáticamente.
 
 ### 3.2 Seguridad de códigos de crédito de seña (`deposit_credits`)
-- **Generación:** 8 caracteres alfanuméricos sin caracteres ambiguos (`0/O/1/I`) generados con `CSPRNG` (`TB-XXXX-XXXX`, ≥ 40 bits de entropía + ligadura obligatoria a `establishment_id` + `client_dni_hash` + sesión OTP/auth, por lo que no es explotable por fuerza bruta).
-- **Almacenamiento:** Se guarda `code_hash = HMAC-SHA256(code, CREDIT_PEPPER)` y `code_last4` para referencia visual; el código completo se envía por email al emitirse y se muestra únicamente dentro de la sesión verificada del dueño.
-- **Canje irrepetible:** Dentro de la transacción de reserva, el `UPDATE ... WHERE code_hash = $1 AND establishment_id = $2 AND client_dni_hash = $3 AND status = 'active' AND expires_at > now() RETURNING id` garantiza que el código solo pueda usarse **una vez**, **dentro de los 30 días corridos**, por el **mismo DNI** y en el **mismo establecimiento**.
+- **Generación:** 8 caracteres alfanuméricos sin caracteres ambiguos (`0/O/1/I`) generados con `CSPRNG` (`TB-XXXX-XXXX`, ≥ 40 bits de entropía + ligadura obligatoria a `establishment_id` + `client_dni_hash` + sesión OTP/auth, con límites de intentos por identidad y origen).
+- **Visualización (RF-03):** Conservar HMAC para búsqueda, últimos cuatro caracteres y copia cifrada autenticada con clave versionada y contexto de identidad, local y crédito. Descifrar solo para entrega y visualización por el titular verificado. Excluir el código de logs, soporte y métricas. Eliminar la copia recuperable al terminar su uso y purgar los payloads de entrega.
+- **Canje:** Aplicar exclusivamente la secuencia de [Arquitectura §5.1](ARCHITECTURE.md). El DNI por sí solo nunca concede permiso.
 
 ---
 
@@ -89,6 +90,10 @@ Política **deny-by-default** ejecutada por `authorize(actor, action, resource)`
   - `Content-Security-Policy` restrictiva evitando `unsafe-eval`.
 - **Rate Limiting:** Aplicado en `/api/auth/*`, solicitud y verificación de OTP (`/mi-turno`), creación de reservas/holds y búsqueda pública.
 
+### 5.1 Retención y minimización
+- No persistir DNI reversible salvo finalidad justificada y autorizada. Limitar las notas del MVP a información operativa, sin datos clínicos. Restringir su lectura a dueños autorizados.
+- Purgar desafíos y sesiones vencidos o consumidos al siguiente ciclo de limpieza. Retirar secretos de mensajes enviados, vencidos o abandonados, incluso en errores definitivos. Mostrar al administrador solo metadatos saneados.
+- Antes de admitir datos reales, documentar finalidad, responsable, plazo aprobado y mecanismo de borrado o anonimización por categoría (reservas, cartera, pagos, auditoría, proveedores y backups). Separar conservación obligatoria de datos operativos. Probar solicitudes de acceso, rectificación y supresión, y reaplicar bajas tras una restauración.
 ---
 
 ## 6. Compuertas de auditoría de seguridad (Antigravity ↔ Codex)

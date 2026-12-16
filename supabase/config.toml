@@ -1,0 +1,36 @@
+# Configuración local de Supabase CLI para Turnos Bahía (Fase 1+)
+# Provee PostgreSQL 17 real con auth.users, auth.uid(), auth.role(), auth.jwt() y btree_gist.
+# Las migraciones de negocio se administran con Drizzle en src/db/migrations/.
+
+project_id = "turnosbahia-local"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public"]
+extra_search_path = []
+max_rows = 100
+
+[db]
+port = 54322
+shadow_port = 54320
+major_version = 17
+
+[studio]
+enabled = false
+
+[local_smtp]
+enabled = false
+
+[auth]
+enabled = true
+site_url = "http://localhost:3000"
+additional_redirect_urls = ["http://127.0.0.1:3000"]
+jwt_expiry = 3600
+enable_signup = true
+
+[storage]
+enabled = false
+
+[analytics]
+enabled = false

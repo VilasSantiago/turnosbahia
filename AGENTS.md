@@ -84,6 +84,17 @@ Inventario detallado (commits SHA, licencias y adaptaciones) en `.agents/SKILLS.
 | `insecure-defaults` | Auditorías de seguridad, configuración, auth, secretos y CORS | Aplicar el filtro de refutación en 5 pasos antes de reportar; cero ejecutables externos. |
 | `differential-review` | Revisión de seguridad sobre PRs, commits y diffs (principalmente Codex) | Guardar reportes únicamente dentro del proyecto en ruta autorizada o entregar en respuesta; **nunca** escribir en Escritorio ni `~/.claude/`. |
 | `test-driven-development` | Implementación de lógica de dominio, endpoints y corrección de bugs | Respetar ciclo Rojo → Verde → Refactor y ejecutar la suite completa antes de reportar éxito. No hacer commits sin autorización. |
+| `vercel-react-best-practices` | Creación, revisión o refactorización de componentes React, páginas/rutas Next.js App Router, carga de datos y optimización de bundle/render | Aplicar bajo las restricciones vinculantes detalladas abajo; ante cualquier conflicto prevalece `AGENTS.md`. |
+
+### Restricciones vinculantes para `vercel-react-best-practices` (auditoría Codex)
+
+1. **Prohibido compartir datos privados entre solicitudes mediante cachés globales** (ej. `LRUCache` a nivel de módulo con datos de usuarios o tenants).
+2. **Toda operación privada requiere autenticación y autorización previa en servidor** (respetando RBAC y aislamiento multi-tenant). Las operaciones públicas expresamente permitidas por la matriz RBAC deben validar permisos, entradas y controles antiabuso en servidor, permitiendo visitantes sin cuenta cuando el requisito correspondiente así lo establezca.
+3. **No reemplazar el Transactional Outbox por `after()`** para notificaciones, auditoría ni efectos críticos duraderos.
+4. **No almacenar DNI, OTP, códigos de crédito ni tokens en `localStorage` o `sessionStorage`**.
+5. **No instalar `swr`, `better-all`, `lru-cache` ni otras dependencias sugeridas por la skill sin aprobación explícita** del desarrollador humano.
+6. **Respetar estrictamente las políticas CSP del proyecto** (evitar `<script dangerouslySetInnerHTML>` o scripts inline incompatibles con CSP).
+7. **`AGENTS.md` prevalece** siempre sobre las recomendaciones de cualquier skill.
 
 ---
 
@@ -108,3 +119,21 @@ Mantener actualizada esta estructura con responsabilidad única sin duplicacione
 - Herramientas verificadas: `git`, `python3`, `node` instalado en `/usr/local/bin/node`.
 - En sesiones sandbox donde `/usr/local/bin` no esté en `PATH`, contemplar esa ruta explícitamente al invocar herramientas Node cuando se apruebe el stack.
 - Mantener este archivo por debajo de 24 KB (límite por archivo de reglas de Antigravity).
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->

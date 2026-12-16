@@ -47,6 +47,15 @@ Turnos Bahía monetiza **exclusivamente mediante suscripciones de planes pagos**
 
 > **Regla de cupo mensual:** Los límites se almacenan parametrizados en base de datos (`plans`) para ajustar fácilmente 10 vs. 15 o 30 vs. 50 sin desplegar cambios de código. El cómputo se evalúa por mes calendario en la zona horaria del establecimiento.
 
+### 3.1 Decisiones comerciales pendientes de ratificación
+
+| ID y plazo | Propuesta para validar | Alternativa |
+|---|---|---|
+| P1 · antes de Fase 4 | Medir por creación en mes local. Online y manual consumen una unidad. Ausencia y cancelación del cliente la mantienen. Cancelación profesional y expiración la liberan en el período original. Reprogramar conserva el consumo. | Medir por fecha de atención o excluir carga manual, con reglas de traslado entre meses. |
+| P2 · antes de cambios de plan en Fase 2 | Aplicar bajas al cierre del período. Exigir selección de agenda activa, preservar turnos y obligaciones existentes, bloquear altas incompatibles y nuevos cobros. Respetar créditos pendientes mediante resolución acordada antes de la baja. | Diferir el cambio hasta regularizar agendas, compromisos de pago y créditos. |
+| P3 · antes de Fase 5B | Mantener cobertura total y alcance del establecimiento. Precisar cómo aplicar entre servicios y profesionales, si se restaura el vencimiento original al cancelar un canje, y cómo resolver suspensión o cierre. | Reemitir con nueva vigencia en casos aprobados, con trazabilidad al origen y sin dos créditos activos por el mismo derecho. |
+
+Estas propuestas requieren decisión humana antes del módulo indicado. No activar una variante por omisión.
 ---
 
 ## 4. Reglas de negocio clave
@@ -62,7 +71,8 @@ Turnos Bahía monetiza **exclusivamente mediante suscripciones de planes pagos**
 - El precio del servicio, adicionales, duración y monto de la seña quedan congelados como **snapshot inmutable** al momento de crear la reserva (protección frente a actualizaciones de precios por inflación).
 
 ### 4.3 Cancelaciones, reprogramaciones y códigos de crédito de seña
-- Cada establecimiento configura su **ventana mínima de cancelación/reprogramación** (ej. 12 o 24 horas antes del turno).
+- **Condición previa a Fase 5B:** Validar jurídicamente la política propuesta, en especial cancelación del prestador, revocación a distancia y restitución. Revisar alcance por rubro y responsabilidades del establecimiento. Registrar excepciones obligatorias y consentimiento versionado antes de habilitar señas. La aceptación no sustituye esa revisión. Referencias [Ley 24.240](https://www.argentina.gob.ar/normativa/nacional/638/actualizacion) y [Ley 25.326](https://www.argentina.gob.ar/normativa/nacional/ley-25326-64790/actualizacion).
+- Cada establecimiento configura su ventana mínima de cancelación o reprogramación (ej. 12 o 24 horas).
 - **Cancelación del cliente dentro de ventana en un turno señado:**
   - **No hay reembolso monetario** (evita fricción impositiva y movimientos bancarios inversos).
   - El sistema emite automáticamente un **código de crédito de seña** asociado al **DNI del cliente** y válido únicamente para el **mismo establecimiento/profesional**.
@@ -89,7 +99,7 @@ Turnos Bahía monetiza **exclusivamente mediante suscripciones de planes pagos**
 - Perfil comercial público (`/slug`), catálogo de servicios (precio fijo u orientativo, duración y adicionales) y motor de agenda con **horarios cortados**, excepciones por fecha y bloqueos.
 - Directorio público con búsqueda y filtros (categoría, servicio, zona/barrio de Bahía Blanca).
 - Motor de reservas online con prevención transaccional de *double-booking* + **carga manual de turnos** por el profesional (*walk-ins* / WhatsApp).
-- Portal de cliente por **DNI + verificación OTP por email**: historial, reprogramación y cancelación.
+- Portal del cliente mediante DNI y correo verificado por OTP. Historial limitado a reservas vinculadas, reprogramación y cancelación sin seña. La gestión de staff desde el panel queda para post-MVP. No ofrecer públicamente prestaciones del plan aún no disponibles.
 - Recordatorios y avisos transaccionales por email vía Resend.
 
 ### MVP 1B — Señas con Mercado Pago y códigos de crédito

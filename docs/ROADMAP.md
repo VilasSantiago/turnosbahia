@@ -11,15 +11,17 @@ Plan de ejecución incremental por verticales verificables. **No se avanza de fa
 - [x] Inicialización de repositorio Git y creación de `README.md` y `docs/*.md`.
 
 ---
+## Fase 0.1 — Corrección documental
+- Revisión de los 23 hallazgos y trazabilidad en [STATUS.md](STATUS.md). Las propuestas comerciales de [Producto §3.1](PRODUCT.md) y la revisión jurídica tienen plazos propios. Cerrar esta etapa no autoriza implementación.
 
-## Fase 1 — Scaffolding e Infraestructura Base *(Próxima — requiere autorización)*
+## Fase 1 — Scaffolding e Infraestructura Base (requiere autorización)
 - **Objetivo:** Preparar esqueleto ejecutable, tipado estricto, base de datos local, entorno de tests y CI sin escribir lógica de negocio prematura.
 - **Entregables:**
   - Evaluar y solicitar aprobación individual de skills específicas del stack aprobado (ej. `react-best-practices` / Playwright) antes de instalarlas.
   - Aprobación explícita de lista de dependencias (`package.json`) e inicialización de Next.js (App Router, `output: 'standalone'`), TypeScript `strict`, Tailwind CSS, shadcn/ui, Drizzle ORM, Vitest y Playwright.
   - `src/lib/env.ts` (*fail-fast* con Zod), `src/lib/logger.ts` (con redacción PII), `src/lib/crypto.ts`, `src/lib/time.ts` y `/api/health`.
-  - Setup de PostgreSQL local (Docker / Supabase CLI) + migración inicial con `btree_gist` y tablas base + pipeline CI en GitHub Actions.
-- **Criterio de salida:** `tsc --noEmit`, `eslint`, test smoke de Vitest contra Postgres real y smoke test de Playwright en verde.
+  - Preparar PostgreSQL local con soporte de auth.users y auth.uid() mediante Supabase local o equivalente verificable. Separar roles de migración y ejecución. Probar btree_gist, contexto transaccional y CI en GitHub Actions. Diferir tablas de negocio a su vertical.
+- **Criterio de salida:** tsc --noEmit, eslint, build standalone, smoke de Vitest con Postgres real y Playwright en verde. Revisar env.ts y roles como alto riesgo. Usar configuración local aislada sin secretos productivos.
 
 ---
 
@@ -28,7 +30,7 @@ Plan de ejecución incremental por verticales verificables. **No se avanza de fa
 - **Entregables:**
   - Supabase Auth (`@supabase/ssr`, cookies `HttpOnly`), RBAC centralizado y MFA obligatorio para `platform_admin`.
   - Esquema completo + migraciones idempotentes + políticas RLS (`private` schema helpers) para `profiles`, `categories`, `plans`, `establishments`, `establishment_subscriptions`, `professionals`, `establishment_members`, `audit_logs`.
-  - Flujo de registro de establecimiento (crea automáticamente profesional inicial en estado `pending_review`) + notificación automática al email del Admin vía **Resend** (`notification_outbox`).
+  - Resolver P2 antes de implementar cambios de plan. Configurar identidad de cliente y vinculación por reserva, MFA por operación, pruebas de aislamiento entre agendas y correo de Auth. Validar programador y outbox recuperable para avisos al Admin antes de probar altas reales. Crear establecimiento pending_review con profesional inicial.
   - Panel Admin mínimo: aprobación/rechazo/suspensión de establecimientos, CRUD categorías y asignación manual de plan (`Free`, `Pro`, `Ilimitado`).
 - **Compuertas obligatorias:** Tests de integración anti-IDOR / RLS entre 2 tenants + auditoría **Codex** (`differential-review` + `insecure-defaults`).
 
@@ -50,18 +52,19 @@ Plan de ejecución incremental por verticales verificables. **No se avanza de fa
   - Directorio público SSR (`/`) con búsqueda y filtros (categoría, servicio, barrio/zona de Bahía Blanca) y prioridad por plan.
   - Perfil comercial público (`/<slug>`) *mobile-first* con enlace opcional `wa.me` y flujo de reserva paso a paso.
   - Motor transaccional de reservas (`EXCLUDE USING gist` + `pg_advisory_xact_lock` + snapshots inmutables + enforcement de cupo mensual `Free`/`Pro`).
-  - Calendario del profesional, carga manual de turnos (*walk-ins*/WhatsApp), estados (`completed`/`no_show`), cartera básica de clientes y emails transaccionales + recordatorios programados vía **Resend** (`notification_outbox` + cron).
-- **Compuertas obligatorias:** Tests de concurrencia real (`Promise.all` sobre mismo slot y sobre último cupo del plan Free) + revisión UI (`web-design-guidelines`) + auditoría **Codex** (`differential-review`).
+  - Ratificar P1 antes de implementar cupos. Calendario, carga manual, estados, historial, notas operativas, bloqueo de clientes y avisos con recordatorios. Mantener deshabilitadas señas y créditos hasta MVP 1B.
+- **Compuertas obligatorias:** Criterios 1–4, 7–8, 11–13 aplicables de [Requisitos](REQUIREMENTS.md), revisión de UI y ambas auditorías de seguridad.
 
 ---
 
-## Fase 5 — Vertical 4: Portal Cliente por DNI + OTP, Cancelaciones y Códigos de Crédito
-- **Objetivo:** Permitir a clientes gestionar sus reservas y créditos de seña de forma segura sin fricción de contraseña obligatoria.
-- **Entregables:**
-  - Flujo `/mi-turno` (DNI → respuesta anti-enumeración → OTP 6 dígitos vía Resend → sesión efímera `HttpOnly` 30 min).
-  - Historial de reservas, reprogramación atómica dentro de ventana y cancelación con emisión de código de crédito de seña (**vigencia 30 días corridos**, **cobertura 100% de la próxima seña** en el mismo establecimiento).
-  - Pantallas de aceptación explícita del acuerdo de señas/créditos (para profesional y cliente) y canje atómico *single-use* de códigos al reservar.
-- **Compuertas obligatorias:** Tests de anti-enumeración, expiración a 30 días, bloqueo inter-establecimiento y concurrencia de doble canje + auditoría **Codex** (`differential-review` + `insecure-defaults`).
+## Fase 5A — Portal y gestión de reservas sin seña (cierre MVP 1A)
+- DNI, correo verificado y OTP, sesión efímera, recuperación, historial vinculado, reprogramación y cancelación sin seña.
+- **Salida:** Verificar anti-enumeración, consumo concurrente de OTP, aislamiento, E2E sin pagos y auditoría de seguridad.
+
+## Fase 5B — Créditos (inicio MVP 1B)
+- **Antes de iniciar:** Ratificar P3 y revisar jurídicamente cancelaciones, aceptación y excepciones. Requiere aprobación independiente.
+- Modelar emisión, visualización cifrada, vencimiento y canje en transacción. Usar datos de prueba de señas sin habilitar cobros reales.
+- **Salida:** Criterios 5 y 9, pruebas de recuperación y ambas auditorías de seguridad.
 
 ---
 
@@ -81,8 +84,8 @@ Plan de ejecución incremental por verticales verificables. **No se avanza de fa
 - **Entregables:**
   - Suite Playwright E2E completa en viewport móvil (`390×844`) y desktop.
   - Auditoría integral de accesibilidad/UX (`web-design-guidelines`) y seguridad (`insecure-defaults` sobre todo el repo).
-  - Revisión de términos legales/privacidad (Ley 25.326 y acuerdo de señas) y configuración de monitoreo/healthcheck.
-  - Despliegue inicial en Vercel (validación) **solo tras autorización explícita**, con plan de migración a tier comercial (Vercel Pro / VPS + Supabase Pro) antes de cobrar suscripciones.
+  - Verificar dictamen previo, política de privacidad y retención, restauración, alertas y métricas del piloto. Confirmar que las prestaciones publicadas coincidan con las habilitadas.
+  - Desplegar solo con autorización y alojamiento apto para el uso previsto. Hobby queda limitado a validación no comercial. Verificar previamente programador, presupuesto y backups.
 
 ---
 

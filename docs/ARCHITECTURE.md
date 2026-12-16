@@ -16,12 +16,12 @@ Este documento define la arquitectura del sistema, el stack aprobado, los módul
 | :--- | :--- | :--- |
 | **Framework full-stack** | Next.js (App Router) + TypeScript (`strict`) | SSR/SEO del directorio público, paneles autenticados, Server Actions y Route Handlers (webhooks/cron). |
 | **Estilos y UI** | Tailwind CSS + shadcn/ui (Radix UI) | Diseño *mobile-first*, responsive, WCAG 2.1 AA, código fuente de componentes propio en el repo. |
-| **Base de datos y ORM** | PostgreSQL (Supabase) + **Drizzle ORM** (`postgres.js`) | Transacciones ACID reales en TypeScript, `tstzrange` + `EXCLUDE USING gist`, `pg_advisory_xact_lock`, sin *vendor lock-in*. |
+| **Base de datos y ORM** | PostgreSQL (Supabase) + Drizzle ORM (postgres.js) | Transacciones, rangos y locks. Roles y contexto por transacción según [DATABASE.md](DATABASE.md) §6. |
 | **Auth y Storage** | Supabase Auth (`@supabase/ssr`) + Supabase Storage | Cuentas de Profesionales/Admin/Clientes, MFA Admin y almacenamiento de imágenes. **Prohibido** exponer mutaciones de negocio vía PostgREST directo desde el navegador. |
 | **Pagos de señas (MVP 1B)** | Mercado Pago (OAuth 2.0 + Checkout Pro) | Cobro 100% directo a la cuenta MP del profesional (cero intermediación de fondos). |
 | **Notificaciones** | **Resend** (Email transaccional) | Alta entregabilidad hacia Gmail; 3.000 emails/mes gratis. **WhatsApp API paga diferida.** |
 | **Testing** | Vitest + Playwright | Unit + integración contra PostgreSQL real (concurrencia/RLS) + E2E móvil y desktop. |
-| **Hosting inicial** | **Vercel (plan Hobby)** → portable (`standalone`) | Validación inicial sin costo fijo; build sin acoplamiento propietario para migrar a Vercel Pro o VPS/Railway antes de monetizar comercialmente. |
+| **Hosting inicial** | Vercel Hobby solo para validación no comercial | Build standalone. Antes de uso comercial elegir alojamiento compatible y validar tareas programadas. |
 
 ### Vista general de componentes
 
@@ -151,16 +151,13 @@ Función pura y determinista evaluada en servidor para un `(professional_id, ser
 
 ### 5.1 Creación de reserva (online o manual)
 1. Validar entrada con Zod y permisos/tenant en servidor.
-2. Ejecutar transacción SQL ultracorta (< 50 ms, `SET LOCAL statement_timeout = '5s'`), sin llamadas HTTP:
-   - Adquirir `pg_advisory_xact_lock` en orden determinista (cuota del establecimiento si el plan es limitado → agenda del profesional).
-   - Expirar perezosamente holds vencidos (`hold_expires_at <= now()`) sobre el mismo rango.
-   - Verificar cupo mensual del plan (`counts_toward_quota = true` en mes calendario local del establecimiento).
-   - Re-validar franjas laborales, excepciones y `time_blocks`.
-   - Si aplica código de crédito de seña: ejecutar `UPDATE deposit_credits ... WHERE status = 'active' AND expires_at > now() AND establishment_id = $1 AND client_dni_hash = $2 RETURNING id`.
-   - Insertar en `bookings` con todos los **snapshots inmutables** (respaldado por `EXCLUDE USING gist`, que lanza SQLSTATE `23P01` ante cualquier colisión → HTTP `409 Conflict`).
-   - Si no requiere seña o quedó cubierta 100% por crédito: insertar como `confirmed` y encolar confirmación + recordatorio en `notification_outbox`.
-   - Si requiere pago en Mercado Pago: insertar como `pending_payment` con `hold_expires_at = now() + interval '15 minutes'`.
-3. **Fuera de la transacción (solo si requiere Mercado Pago):** Crear preferencia Checkout Pro. Si la API de Mercado Pago falla, ejecutar compensación inmediata pasando el hold a `expired` (`counts_toward_quota = false`).
+2. Ejecutar transacción SQL breve (objetivo a medir < 50 ms, `SET LOCAL statement_timeout = '5s'`), sin llamadas HTTP:
+   - Aplicar [protocolo SQL §4.2](DATABASE.md), expirar holds vencidos en el rango y revalidar moderación, plan, cupo, bloqueo del cliente, asignación, precio, adicionales, franjas, excepciones y ocupación. Evaluar el tiempo después de adquirir locks. Aplicar el criterio de cupo aprobado en Producto antes de habilitar reservas limitadas.
+   - Para señas exigir identidad vinculada, plan habilitado y aceptación vigente. Si se presenta crédito, buscar y bloquear exactamente una fila por code_hash, identidad de sesión, DNI y establecimiento, activa y vigente. Si falla, rechazar sin generar cobro alternativo automático.
+   - Insertar una reserva con snapshots inmutables y rango que incluya el margen. Un conflicto de exclusión revierte la operación y devuelve 409. Si hay crédito, actualizar esa misma fila condicionalmente a redeemed con el ID recién creado y fecha de canje, revalidando vigencia y titularidad. Exigir exactamente una fila actualizada o revertir todo. Registrar covered_by_credit y encolar avisos en la misma transacción.
+   - Si no requiere seña o quedó cubierta 100% por crédito, usar estado `confirmed` en la inserción anterior y encolar confirmación + recordatorio en `notification_outbox`.
+   - Para Checkout registrar reserva pending_payment por 15 minutos e intento con referencia única antes de salir de la transacción. Vincular la identidad al flujo de reserva antes del hold mediante un desafío de alta ligado a la solicitud, sin crear reservas ficticias.
+3. Crear la preferencia fuera de la TX. Ante rechazo definitivo liberar únicamente el hold aún pendiente del mismo intento. Ante timeout ambiguo registrar resultado incierto, conciliar antes de repetir y respetar la expiración del horario. No sobrescribir una confirmación concurrente.
 
 ### 5.2 Cancelaciones y emisión de códigos de crédito de seña
 - **Ventana de cancelación:** `cutoff = booking.starts_at - booking.snapshot_cancellation_window_hours`.
@@ -172,21 +169,40 @@ Función pura y determinista evaluada en servidor para un `(professional_id, ser
 
 ### 5.3 Reprogramación
 - Permitida dentro de la ventana de cancelación y hasta `max_reschedules_per_booking` (default 1).
-- Transacción atómica con `pg_advisory_xact_lock`, validación del nuevo slot, conservación de `payment_status = 'paid'` y reprogramación de recordatorios en `notification_outbox` (cancelando los pendientes previos).
+- Revalidar agenda y ventana bajo el protocolo común, excluir la propia reserva en la comprobación y conservar snapshots y condición de pago original (none, paid o covered_by_credit). Incrementar contador y versión, cancelar recordatorios anteriores y crear los nuevos en la misma transacción.
+
+### 5.4 Transiciones permitidas
+
+| Origen | Destino | Autorización y efectos |
+|---|---|---|
+| Nueva solicitud | confirmed / pending_payment | Alta online o manual autorizada según §5.1. Aplicar idempotencia por solicitud y ámbito. |
+| pending_payment | confirmed / expired | Pago validado o vencimiento y liberación. La lectura de disponibilidad ignora holds vencidos y la escritura los expira antes de insertar. |
+| confirmed | confirmed | Reprogramación autorizada según §5.3. |
+| confirmed | cancelled_by_client / cancelled_by_professional | Titular verificado o profesional autorizado. Aplicar §5.2, cancelar recordatorios y resolver crédito según Producto. |
+| confirmed | completed / no_show | Profesional autorizado una vez transcurrido el turno. |
+| expired | confirmed | Solo conciliación tardía aprobada bajo §6. |
+
+Rechazar las demás transiciones. Comparar estado y versión al escribir. Una repetición idéntica devuelve el resultado anterior. Nunca reactivar una cancelación. Para reservas sin seña, cancelar sin efecto financiero. La política de créditos queda sujeta a revisión jurídica previa según [Producto](PRODUCT.md).
 
 ---
 
 ## 6. Arquitectura de pagos y webhooks idempotentes (Mercado Pago — MVP 1B)
 
 - **Flujo de fondos:** 100% directo profesional ↔ cliente (Turnos Bahía no intermedia dinero ni cobra comisiones). Habilitado únicamente para Plan Ilimitado (`plans.deposits_enabled = true`).
-- **Vinculación OAuth 2.0:** `state` firmado anti-CSRF con nonce en cookie `HttpOnly`; `access_token` y `refresh_token` cifrados en reposo con **AES-256-GCM** (`key_version` para rotación). Renovación automática protegida por lock corto cuando `expires_at < now() + 10 min`.
-- **Checkout Pro:** Preferencia generada con el token del establecimiento, `external_reference = booking.public_id`, `expires = true`, `expiration_date_to = booking.hold_expires_at`, y **`excluded_payment_types: [{ id: "ticket" }]`** (excluye Rapipago/Pago Fácil para evitar pagos tardíos incompatibles con holds de 15 min).
-- **Webhooks idempotentes (`/api/webhooks/mercadopago/[establishmentPublicId]`):**
-  1. Verificar firma `x-signature` (HMAC-SHA256) con `crypto.timingSafeEqual` y tolerancia temporal `ts` ≤ 5 min.
-  2. Registrar `(provider, external_event_id)` en `webhook_events` (`UNIQUE`, `ON CONFLICT DO NOTHING`) → idempotencia ante reintentos.
-  3. **Verificación server-to-server obligatoria:** consultar `GET /v1/payments/{id}` con el token del establecimiento y verificar `status === 'approved'`, `currency_id === 'ARS'`, `external_reference === booking.public_id` y `transaction_amount >= booking.snapshot_deposit_amount`.
-  4. **Confirmación / Pago tardío:** Si el hold expiró y el slot sigue libre, se confirma normalmente; si otro cliente ocupó ese slot (`23P01`), se marca `payment_attempts.status = 'late_conflict'`, se **emite automáticamente un `deposit_credit` vigente por 30 días** y se notifica a cliente y profesional para re-agendar sin volver a pagar.
-  5. **Reconciliación periódica:** Cron cada 10 min consulta pagos pendientes cuya notificación pudo perderse.
+- **OAuth:** Validar dueño, plan, local y sesión al inicio y al retorno. Usar state firmado con nonce de un uso y expiración. Cifrar tokens con AES-256-GCM versionado. Reclamar renovación en TX breve, llamar a MP fuera de TX y persistir solo si sigue vigente la misma versión de cuenta. Ante desvinculación bloquear nuevos cobros y conservar trazabilidad de pendientes.
+- **Checkout Pro:** Usar token del establecimiento, external_reference única por intento asociada al public_id de reserva, vencimiento del hold y exclusión de ticket. Conservar ID de preferencia y receptor esperado aun si el local cambia de cuenta.
+- **Recepción:** Validar x-signature HMAC-SHA256 en tiempo constante según el formato oficial y tolerancia de 5 minutos. Persistir evento y referencia de recurso antes de acusar recibo. La ruta del local no demuestra titularidad. Un duplicado procesado no repite efectos y uno pendiente o fallido sigue recuperable.
+- **Procesamiento:** Reclamar eventos con asignación temporal. Consultar el pago en MP fuera de TX. Verificar entorno, collector_id, cuenta, referencia, reserva, estado approved, ARS e importe exacto del snapshot. Una discrepancia exige incidencia sin confirmación. Persistir resultado, transición, notificaciones y cierre del evento de forma atómica. Recuperar asignaciones vencidas. Conciliar cada 10 minutos también intentos inciertos y vencidos sin resolución, por referencia cuando falte ID. Registrar origen de conciliación y verificar por API aunque falte webhook.
+- **Pago tardío:** Bajo los mismos locks verificar que la reserva expiró por tiempo, sigue siendo futura y admisible, sin cancelación ni pago aplicado. Validar nuevamente horario, bloqueos, asignación, plan, cupo y moderación. Confirmar solo si todo sigue válido. Si el horario fue ocupado, mantener la reserva expirada, registrar late_conflict, emitir un único crédito por 30 días y avisar a ambos. Ante 23P01 recuperar un SAVEPOINT o revertir y reevaluar en TX nueva antes de emitir. En otros conflictos abrir incidencia sin confirmar automáticamente.
+
+| Entidad | Evolución y recuperación |
+|---|---|
+| Evento | received → processing → processed o ignored. Fallo recuperable → failed → processing con espera y límite, luego revisión. |
+| Intento | created → pending, uncertain, rejected o expired. Conciliar hasta approved o late_conflict si corresponde. Un rechazo de un pago individual no cierra otros pagos posibles. |
+| Pago | Registrar por ID externo único. pending → approved o rejected. Registrar refunded, devoluciones parciales y charged_back incluso posteriores. Releer estado actual ante eventos desordenados. |
+| Aplicación | Una sola acreditación efectiva por reserva. Un segundo pago distinto, reversión o contracargo abre incidencia, inmoviliza créditos afectados aún activos y evita nuevos efectos automáticos. |
+| Crédito | active → redeemed, expired o voided. Un crédito en revisión no es canjeable. Resolver reemisión según decisión comercial previa. |
+| Incidencia | open → in_review → resolved, con actor, evidencia y resultado auditado. Sin devolución automática ni intermediación de fondos. |
 
 ---
 
@@ -194,7 +210,8 @@ Función pura y determinista evaluada en servidor para un `(professional_id, ser
 
 - Toda notificación (alta de establecimiento al Admin, confirmación, cancelación, reprogramación, código de crédito, OTP por DNI y recordatorios `X` horas antes) se escribe en `notification_outbox` con `idempotency_key UNIQUE` y `scheduled_for`.
 - **Ventaja operativa:** Cero infraestructura de colas externa (sin Redis/BullMQ en MVP) y consistencia transaccional garantizada.
-- **Despacho:** Un endpoint cron autenticado por `CRON_SECRET` procesa lotes con `SELECT ... FOR UPDATE SKIP LOCKED`, envía vía **Resend**, aplica *exponential backoff* (hasta 5 intentos) y marca fallos persistentes como `dead_letter` visibles en panel Admin.
+- **Ejecución:** Un programador independiente del cron de Hobby invoca endpoints protegidos por CRON_SECRET. En local usar un ejecutor de prueba. Antes de Fase 2 validar un programador autorizado (por ejemplo Supabase Cron) con despacho cada minuto, expiración cada 5 y conciliación cada 10 minutos. Hasta entonces no prometer entrega real. Priorizar OTP y despachar tras commit sin esperar al siguiente ciclo cuando sea posible.
+- **Recuperación:** Reclamar lotes pendientes vencidos o abandonados con FOR UPDATE SKIP LOCKED, asignar token y plazo y confirmar TX. Antes del envío comprobar vigencia, versión y cancelación. Enviar fuera de TX con clave estable de Resend. Actualizar solo si coincide el token. Reintentar con espera exponencial hasta 5 veces dentro de la vigencia y de la ventana de idempotencia del proveedor (24 h). Si el resultado sigue incierto, revisar antes de reenviar. Exponer dead_letter saneado y alertar por antigüedad y cuota.
 - **WhatsApp:** Sin API paga en esta etapa; enlace gratuito `wa.me` opcional en el perfil público del profesional.
 
 ---
@@ -211,16 +228,14 @@ Función pura y determinista evaluada en servidor para un `(professional_id, ser
 - **CI (GitHub Actions):** `tsc --noEmit` → `eslint` → `vitest` (unit + integration) → `playwright` smoke → auditoría Codex en verticales de alto riesgo.
 - **Portabilidad y gatillo de migración comercial:**
   - Next.js configurado con `output: 'standalone'` (compatible con Docker) y Drizzle sobre PostgreSQL estándar.
-  - **Nota contractual obligatoria:** El plan **Vercel Hobby (USD 0)** prohíbe uso comercial/monetización en sus ToS y **Supabase Free** pausa la BD tras 7 días de inactividad sin backups. **Antes de iniciar cobro real de suscripciones o tráfico productivo continuo**, se deberá migrar a **Vercel Pro (USD 20/mes) o VPS/Railway (USD 7–12/mes)** y **Supabase Pro (USD 25/mes)** (o Postgres gestionado con backups).
+  - Hobby solo para uso personal o no comercial. Antes de uso comercial, incluso sin suscripciones cobradas, elegir hosting compatible. Antes de datos reales validar backups, restauración, monitoreo y tratamiento de PII. El build portable no migra Supabase Auth, Storage ni la planificación de tareas.
 
 ---
 
 ## 9. Proyección de costos operativos (sin WhatsApp API)
 
-| Etapa | Hosting App | Base de datos + Auth + Storage | Email (Resend) | Monitoreo (Sentry) | Total mensual estimado |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| **Desarrollo / Validación inicial (no comercial)** | Vercel Hobby: USD 0 | Supabase Free: USD 0 *(solo dev/validación)* | Resend Free (3k/mes): USD 0 | Sentry Free: USD 0 | **USD 0/mes** |
-| **Producción comercial Bahía Blanca (30–100 locales)** | Vercel Pro: USD 20 *(o VPS/Railway: USD 7–12)* | Supabase Pro: USD 25 *(sin pausas + backups diarios)* | Resend Free: USD 0 *(hasta 3k/mes)* | Sentry Free: USD 0 | **USD 45/mes** *(o USD 32–37/mes en VPS/Railway)* |
-| **Escala regional (300–500 locales)** | Vercel Pro: USD 20–30 | Supabase Pro (Small): USD 40–60 | Resend Pro (50k/mes): USD 20 | Sentry Team: USD 0–26 | **USD 80–136/mes** |
+Presupuesto orientativo en USD, sujeto a tarifas y consumo. Validación local sin costo fijo previsto. Para producción, Vercel Pro 20 y Supabase Pro 25 dan una base de 45. Resend Free limita a 100 correos diarios y 3.000 mensuales. Con Resend Pro de 20 la base asciende a 65. Verificar dominio, impuestos, transferencia, staging, monitoreo y programador por separado.
 
-> Al diferir WhatsApp API paga, la estructura de costos fijos se mantiene muy baja y predecible: en producción comercial, la infraestructura se autofinancia con aproximadamente **5 a 8 establecimientos en planes pagos**.
+Ejemplo con 50 locales y 50 reservas mensuales por local, dos correos por turno implican 5.000 envíos, antes de OTP, altas y cancelaciones. Medir picos diarios, volumen mensual y antigüedad de cola. Alertar antes de agotar capacidad. Calcular el punto de equilibrio redondeando hacia arriba costos fijos divididos por margen neto promedio por local pago. Sin precios definidos no hay cantidad garantizada.
+
+Referencias para revalidar antes de contratar — [Vercel](https://vercel.com/pricing), [términos](https://vercel.com/legal/terms), [cron](https://vercel.com/docs/cron-jobs/usage-and-pricing), [Supabase](https://supabase.com/pricing), [Resend](https://resend.com/pricing) e [idempotencia](https://resend.com/docs/dashboard/emails/idempotency-keys).
