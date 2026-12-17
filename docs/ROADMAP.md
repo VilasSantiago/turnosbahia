@@ -1,6 +1,6 @@
 # Roadmap de Implementación — Turnos Bahía
 
-Plan de ejecución incremental por verticales verificables. **No se avanza de fase sin autorización explícita del desarrollador humano**, evidencia de tests en verde y revisión correspondiente de **Codex (GPT)**.
+Plan de ejecución incremental por verticales verificables. **No se avanza de fase sin autorización explícita del desarrollador humano**, evidencia de tests en verde y dictamen favorable del auditor independiente asignado en [STATUS.md](STATUS.md).
 
 ---
 
@@ -32,7 +32,7 @@ Plan de ejecución incremental por verticales verificables. **No se avanza de fa
   - Esquema completo + migraciones idempotentes + políticas RLS (`private` schema helpers) para `profiles`, `categories`, `plans`, `establishments`, `establishment_subscriptions`, `professionals`, `establishment_members`, `audit_logs`.
   - Resolver P2 antes de implementar cambios de plan. Configurar identidad de cliente y vinculación por reserva, MFA por operación, pruebas de aislamiento entre agendas y correo de Auth. Validar programador y outbox recuperable para avisos al Admin antes de probar altas reales. Crear establecimiento pending_review con profesional inicial.
   - Panel Admin mínimo: aprobación/rechazo/suspensión de establecimientos, CRUD categorías y asignación manual de plan (`Free`, `Pro`, `Ilimitado`).
-- **Compuertas obligatorias:** Tests de integración anti-IDOR / RLS entre 2 tenants + auditoría **Codex** (`differential-review` + `insecure-defaults`).
+- **Compuertas obligatorias:** Tests de integración anti-IDOR / RLS entre 2 tenants + auditoría independiente (`differential-review` + `insecure-defaults`).
 
 ---
 
@@ -75,7 +75,7 @@ Plan de ejecución incremental por verticales verificables. **No se avanza de fa
   - Vinculación OAuth 2.0 por establecimiento con tokens cifrados **AES-256-GCM** (`key_version`) y renovación segura.
   - Checkout Pro con holds de 15 min y exclusión de medios offline (`ticket`).
   - Endpoint de webhooks HMAC-SHA256 (`timingSafeEqual`), `webhook_events` idempotente, verificación server-to-server contra API de Mercado Pago, manejo automático de pagos tardíos (emisión de crédito por 30 días si el slot se ocupó) y cron de reconciliación.
-- **Compuertas obligatorias:** Tests de firma HMAC inválida/expirada, replay de webhooks, monto insuficiente, fallo HTTP de MP con compensación y pago tardío + auditoría **Codex** completa.
+- **Compuertas obligatorias:** Tests de firma HMAC inválida/expirada, replay de webhooks, monto insuficiente, fallo HTTP de MP con compensación y pago tardío + auditoría independiente completa.
 
 ---
 

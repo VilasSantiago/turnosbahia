@@ -218,14 +218,14 @@ Rechazar las demás transiciones. Comparar estado y versión al escribir. Una re
 
 ## 8. Estrategia de testing y despliegue
 
-### Testing (TDD + Auditoría Codex)
+### Testing (TDD + auditoría independiente)
 - **Vitest (Unit):** Motor de disponibilidad (horarios cortados, excepciones, buffers, add-ons, zonas horarias IANA), cálculo de señas/ventanas y criptografía.
 - **Vitest (Integración contra PostgreSQL real):** Concurrencia real con `Promise.all` (slots, cupo mensual Free y doble canje de crédito), aislamiento multi-tenant / RLS anti-IDOR, idempotencia de webhooks y pagos tardíos.
 - **Playwright (E2E móvil 390×844 + desktop):** Recorrido completo de alta, moderación, configuración de agenda, reserva, portal DNI + OTP, cancelación con código de 30 días y canje en nueva reserva.
 
 ### Despliegue, entornos y portabilidad
 - **Entornos:** `local` (Docker Postgres / Supabase CLI) → `staging/preview` (Vercel Preview + BD staging + MP sandbox) → `production` (`main` protegida, despliegue solo tras CI verde y autorización humana).
-- **CI (GitHub Actions):** `tsc --noEmit` → `eslint` → `vitest` (unit + integration) → `playwright` smoke → auditoría Codex en verticales de alto riesgo.
+- **CI (GitHub Actions):** `tsc --noEmit` → `eslint` → `vitest` (unit + integration) → `playwright` smoke → auditoría independiente en verticales de alto riesgo.
 - **Portabilidad y gatillo de migración comercial:**
   - Next.js configurado con `output: 'standalone'` (compatible con Docker) y Drizzle sobre PostgreSQL estándar.
   - Hobby solo para uso personal o no comercial. Antes de uso comercial, incluso sin suscripciones cobradas, elegir hosting compatible. Antes de datos reales validar backups, restauración, monitoreo y tratamiento de PII. El build portable no migra Supabase Auth, Storage ni la planificación de tareas.

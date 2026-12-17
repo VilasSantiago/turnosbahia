@@ -55,7 +55,7 @@ Este documento formaliza los requisitos verificables y criterios de aceptación 
 - **RNF-05 (Zonas horarias):** Todos los instantes almacenados en UTC (`timestamptz`) y reglas horarias evaluadas en la zona horaria IANA del establecimiento (`America/Argentina/Buenos_Aires` por defecto).
 - **RNF-06 (Accesibilidad y *mobile-first*):** Interfaz responsive optimizada para móvil (360–430 px) y desktop, cumplimiento base **WCAG 2.1 AA** (navegación por teclado, foco visible, contraste, etiquetas semánticas, mensajes de error claros en español).
 - **RNF-07 (Rendimiento):** Cálculo de disponibilidad diaria < 150 ms p95 en servidor; páginas públicas del directorio optimizadas con SSR para SEO local.
-- **RNF-08 (Mantenibilidad y calidad):** TypeScript en modo `strict`, validaciones Zod server-side, arquitectura monolito modular sin microservicios, TDD en lógica crítica y auditoría de seguridad Codex en cada vertical de alto riesgo.
+- **RNF-08 (Mantenibilidad y calidad):** TypeScript en modo `strict`, validaciones Zod server-side, arquitectura monolito modular sin microservicios, TDD en lógica crítica y auditoría de seguridad independiente en cada vertical de alto riesgo.
 - **RNF-09 (Portabilidad y costos):** Sin dependencia propietaria de proveedores de hosting ni APIs pagas no autorizadas; build portable compatible con Docker.
 
 ---

@@ -3,8 +3,9 @@
 Documento vivo de seguimiento de etapa actual, tareas completadas, auditorías, dependencias, riesgos y coordinación entre **Antigravity (Gemini)** y **Codex (GPT)**.
 
 - **Última actualización:** 2026-12-17
-- **Etapa actual:** **Fase 2.3 cerrada y aprobada** tras dictamen favorable de Codex ([docs/REVIEW.md](REVIEW.md)); lista para commit local consolidado e inicio autónomo de **Fase 2.4** (`notification_outbox`, integración Resend HTTP sin dependencias adicionales y programador independiente `H-05`).
-- **Estado de Git:** Cambios de Fase 2.3 verificados sobre commit base `7a1bfef` (sin push).
+- **Responsabilidades vigentes desde el 2026-12-17.** Codex dirige la arquitectura, implementa, prueba y documenta. Gemini en Antigravity audita de forma independiente. El desarrollador humano decide el alcance y aprueba cada fase. La próxima entrega de Codex se marcará `READY_FOR_GEMINI_REVIEW`.
+- **Etapa actual.** Fase 2.4 cerrada y aprobada el 17 de diciembre de 2026. Gemini implementó las notificaciones y Codex completó la auditoría independiente antes del intercambio de roles. Fase 2.5 pendiente de autorización.
+- **Estado de Git.** Cierre local de Fase 2.4 sobre la base `743d3bc`. Sin push ni despliegue.
 
 ---
 
@@ -22,7 +23,8 @@ Documento vivo de seguimiento de etapa actual, tareas completadas, auditorías, 
 | 2026-12-16 | **Fase 2.1 — Dependencias y `ADR-014` local:** Instalación auditada de `@supabase/supabase-js@2.120.1` y `@supabase/ssr@0.12.7` (`--ignore-scripts`, 0 lifecycle scripts) y prueba empírica aprobada de `ADR-014` Opción A en PostgreSQL 17.12 local (`01-profiles-auth-fk.sql`). | Antigravity / Codex | [package.json](../package.json), [01-profiles-auth-fk.sql](../supabase/bootstrap/01-profiles-auth-fk.sql), [docs/DECISIONS.md](DECISIONS.md) |
 | 2026-12-16 | **Fase 2.1 — Implementación y remediación completa (`05bdbcd`):** Registro, confirmación obligatoria (Mailpit local/CI), login, logout resiliente, renovación de sesión en `src/proxy.ts`, recuperación con consumo atómico irreversible (`0002_recovery_authorizations.sql`), cambio voluntario con reautenticación, perfil personal bajo `FORCE RLS` (`0001_profiles_and_rate_limits.sql`), rate limiting atómico en PostgreSQL, proxy trust fail-fast y cierre de `HIGH-01..03`, `MEDIUM-01..06` y `LOW-01..02`. | Antigravity / Codex | Commit local `05bdbcd` (57 archivos) |
 | 2026-12-17 | **Fase 2.2 — Cierre y commit (`7a1bfef`):** MFA TOTP administrativo obligatorio (`AAL2`), RBAC *deny-by-default*, `public.audit_logs` (`0003`), coordinación MFA (`0004`, `ADR-017`), CLI fuera de banda, CI por capas (`MEDIUM-06`/`LOW-05`) y Protocolo Autónomo V2 (`AGENTS.md`). | Antigravity / Codex | Commit local `7a1bfef` (61 archivos) |
-| 2026-12-17 | **Fase 2.3 — Cierre y aprobación:** Esquema multi-tenant core + remediación post-auditoría Codex (`2.3-H01..03`, `2.3-M01`): migraciones idempotentes `0005`–`0007` (6 tablas + FK `audit_logs.establishment_id`, FKs compuestas `H-03`, `CHECK`s `M-05`, slugs reservados `L-02`, aislamiento anti-IDOR `H-04`, auditoría atómica en la misma TX, exclusión mutua serializada `FOR SHARE`/`FOR UPDATE` entre promoción admin y membresías, protección de `deposit_policy_*` por columna + trigger, y validación estricta de `(establishment_id, professional_id)` en `can_access_professional`). `174/174` pruebas en verde. | Antigravity / Codex | `0005`–`0007`, `src/db/promote-admin.ts`, `src/modules/identity/audit.repo.ts`, `src/modules/establishments/`, `src/modules/subscriptions/`, `tests/` |
+| 2026-12-17 | **Fase 2.3 — Cierre y commit (`743d3bc`):** Esquema multi-tenant core + remediación post-auditoría Codex (`2.3-H01..03`, `2.3-M01`): migraciones idempotentes `0005`–`0007` (6 tablas + FK `audit_logs.establishment_id`, FKs compuestas `H-03`, `CHECK`s `M-05`, slugs reservados `L-02`, aislamiento anti-IDOR `H-04`, auditoría atómica en la misma TX, exclusión mutua serializada `FOR SHARE`/`FOR UPDATE` entre promoción admin y membresías, protección de `deposit_policy_*` por columna + trigger, y validación estricta de `(establishment_id, professional_id)` en `can_access_professional`). `174/174` pruebas en verde. | Antigravity / Codex | Commit local `743d3bc` (24 archivos) |
+| 2026-12-17 | **Fase 2.4 — Outbox transaccional de notificaciones + remediación post-auditoría Codex (`2.4-H01..H04`, `2.4-M01..M04`, `ADR-018`):** Migraciones idempotentes `0008`–`0010` (`public.notification_outbox`, `FORCE RLS`, cero acceso directo a tabla, sobres AES-256-GCM con AAD + garantía `CHECK`/trigger de purga OTP, reclamo fila a fila `FOR UPDATE SKIP LOCKED` + `renew_notification_lease` + fencing `claim_token`, barrido de reintentos `pending` >24 h, exclusión de filas con `expected_booking_version` sin validador, aislamiento de sobres corruptos), transporte Resend HTTP con clasificación `409`, `POST /api/internal/cron/notifications`, `GET /api/admin/notifications/dead-letter` y CLI con contrato estricto `200 JSON`. | Antigravity | `0008`–`0010`, `src/modules/notifications/`, `src/app/api/internal/cron/`, `src/app/api/admin/notifications/`, `src/db/run-notifications-worker.ts`, `tests/` |
 
 ---
 
@@ -39,7 +41,7 @@ Documento vivo de seguimiento de etapa actual, tareas completadas, auditorías, 
 ### Pendientes antes de fases posteriores / producción
 - **Riesgo conocido `R-01` (abierto, decisión definitiva antes de despliegue comercial):** `gotrue:v2.199.0` no es atómico ante llamadas directas fuera de Turnos Bahía (`provider-gotrue-limitations.test.ts`). Mitigado dentro de la aplicación por `ADR-017`/`0004`, cookies `HttpOnly` server-only y CSP; monitoreado manualmente vía `.github/workflows/provider-limitations.yml`.
 - **Validación remota de GitHub Actions:** pendiente de primer push/ejecución remota autorizada sobre runners `ubuntu-latest`.
-- **Validación en Supabase Cloud (pendiente antes de despliegue productivo):** verificar `ADR-014`, migraciones `0003`–`0007` y replicar `supabase/config.toml` (`max_enrolled_factors = 2`, política de contraseñas) en Supabase Cloud; **no se afirma compatibilidad Cloud sin prueba directa previa a producción** (ver [docs/DECISIONS.md](DECISIONS.md)).
+- **Validación en Supabase Cloud (pendiente antes de despliegue productivo):** verificar `ADR-014`, migraciones `0003`–`0010` y replicar `supabase/config.toml` (`max_enrolled_factors = 2`, política de contraseñas) en Supabase Cloud; **no se afirma compatibilidad Cloud sin prueba directa previa a producción** (ver [docs/DECISIONS.md](DECISIONS.md)).
 - **Inventario histórico de factores verificados:** diferido por decisión explícita (detección de sustitución externa 1-a-1 entre operaciones cerradas).
 - **`P1` (antes de Fase 4):** Ratificación de criterio de cómputo de cupo mensual (ver [docs/PRODUCT.md](PRODUCT.md) §3.1).
 - **`P2` (antes de cambios de plan en Fase 2.3+):** Ratificación de política de downgrade de planes y agendas activas.
@@ -51,7 +53,7 @@ Documento vivo de seguimiento de etapa actual, tareas completadas, auditorías, 
 
 ---
 
-## 3. Resultados de auditorías independientes (Codex)
+## 3. Resultados de auditorías independientes
 
 | Ronda de auditoría | Alcance auditado | Hallazgos y resolución | Dictamen |
 | :--- | :--- | :--- | :--- |
@@ -63,6 +65,9 @@ Documento vivo de seguimiento de etapa actual, tareas completadas, auditorías, 
 | **Fase 2.1 — Auditoría 3 y cierre `MEDIUM-06` (2026-12-16)** | `HIGH-01` + `0002`, `MEDIUM-01/02/05`, `LOW-02` y corrección puntual `MEDIUM-06` | Todos los `HIGH` resueltos y `0002` aprobada técnicamente. Corregido `MEDIUM-06` en `callback/route.ts` (preservar sesiones preexistentes ante enlaces inválidos y revocar solo sesiones nuevas vía cliente efímero). Suite final verificada: **98/98 pruebas en verde (`67` unit, `17` integración PG 17/GoTrue/Mailpit, `14` E2E desktop + mobile), `0` omitidas, `0` warnings**. Commit local `05bdbcd`. | **Dictamen favorable — Fase 2.1 cerrada y aprobada** |
 | **Fase 2.2 — Auditorías Etapa A/B/C, remediación, CI y cierre (2026-12-17)** | MFA TOTP admin, RBAC, `audit_logs` (`0003`), coordinador MFA (`0004`/`ADR-017`), `MEDIUM-04`/`MEDIUM-05`, workflows CI (`MEDIUM-06`/`LOW-05`) y Protocolo V2 | Implementación funcional, `0003`–`0004`, `MEDIUM-04`, `MEDIUM-05` (`3/3` móvil + `18/18` E2E; `160/160` secuencia bloqueante local), `LOW-05` y `MEDIUM-06` (diagnósticos estáticos predefinidos, `18/18` simulaciones Codex sin fugas) verificados en [docs/REVIEW.md](REVIEW.md). | **Dictamen favorable — Fase 2.2 cerrada y aprobada** |
 | **Fase 2.3 — Auditorías 1 y 2 + cierre (2026-12-17)** | Esquema multi-tenant (`0005`–`0007`), repositorios, `TenantContext`, `audit.repo.ts` y `promote-admin.ts` | Cerrados `2.3-H01` (auditoría atómica en la misma TX), `2.3-H02` (bloqueo y serialización `FOR SHARE`/`FOR UPDATE` en promoción admin), `2.3-H03` (protección por columna + trigger de `deposit_policy_*`) y `2.3-M01` (validación del par en `can_access_professional` + `0007`). Suite completa: **174/174 en verde** (`117` unit, `32` `integration-app`, `3` `provider-guarantees`, `4` `recovery`, `18` E2E). Observaciones `2.3-L01` y `2.3-L02` registradas como deuda técnica no bloqueante en §2. | **Dictamen favorable — Fase 2.3 cerrada y aprobada** |
+| **Fase 2.4 — Auditoría 1 (2026-12-17)** | `notification_outbox` (`0008`–`0009`), despachador, Resend HTTP, endpoints cron/dead_letter y ejecutor CLI | Detectados `2.4-H01..H03` y `2.4-M01..M04` en [docs/REVIEW.md](REVIEW.md). Remediados con `0010_notification_outbox_audit_fixes.sql`, reclamo fila a fila + `renew_notification_lease`, purga `CHECK`/trigger OTP, aislamiento de sobres corruptos, bloqueo de `expected_booking_version` sin validador, clasificación oficial de `409` y contrato estricto del ejecutor CLI. | Revisada (Auditoría 2) |
+| **Fase 2.4 — Auditoría 2 (2026-12-17)** | Re-auditoría tras `0010` (`2.4-H01..H03`, `2.4-M01..M04`) | Aprobados `2.4-H01`, `2.4-H03` y `2.4-M01..M04`. Pendientes únicamente **`2.4-H02`** (revalidación con reloj actualizado y `renewal.leaseUntil` tras esperar `renewNotificationLease`) y **`2.4-H04`** (`seenIds` cortando el lote tras confirmar un segundo reclamo en BD). Ambos remediados con pruebas unitarias e integración en PostgreSQL 17 real (`208/208` verde). | Revisada en auditoría 3 |
+| **Fase 2.4 — Auditoría 3 (2026-12-17)** | Codex revisó `2.4-H02`, `2.4-H04` y las pruebas de regresión de Gemini. | Ocho hallazgos resueltos. El [dictamen](REVIEW.md) distingue las simulaciones y pruebas independientes de la suite completa informada por Gemini. | Favorable. Cierre aprobado el 2026-12-17 |
 
 ---
 
@@ -118,7 +123,7 @@ Instaladas con `npm ci --ignore-scripts` (versiones exactas en [package.json](..
 | H-02 | [Base de datos §6](DATABASE.md) | **Validado en Fases 1, 2.1, 2.2 y 2.3** (`profiles`, `audit_logs`, `categories`, `plans`, `establishments`, `establishment_subscriptions`, `professionals`, `establishment_members` con `FORCE RLS`, bloqueo Data API y limpieza tras `COMMIT`/`ROLLBACK` en `max: 1`). Continuar sobre tablas de agenda/reservas en Fase 3+. |
 | H-03 | Base de datos §3.6 | **Validado en Fase 2.3** para `professionals (establishment_id, id)` y FK compuesta en `establishment_members` (`23503` ante cruce de local). Extender a catálogo, horarios y reservas en Fases 3–4. |
 | H-04 | Seguridad §2 | **Validado en Fases 2.2 y 2.3** (RBAC centralizado, `validateActorContext`, aislamiento anti-IDOR entre 2 locales y entre 2 agendas `staff` del mismo local en BD + app, fail-closed al desactivar profesional). |
-| H-05 | [Arquitectura §§7–8](ARCHITECTURE.md) | Pendiente (previo a avisos reales): validar programador antes de operar correo real. |
+| H-05 | [Arquitectura §§7–8](ARCHITECTURE.md) | **Contrato y ejecutor local validados en Fase 2.4 (`ADR-018`)**: `POST /api/internal/cron/notifications` protegido con `CRON_SECRET` en tiempo constante + ejecutor CLI local `src/db/run-notifications-worker.ts` desacoplado de Vercel Hobby. **Pendiente antes de entrega real:** aprovisionar el programador externo (p. ej. Supabase Cron) y credenciales Resend autorizadas en staging/producción. |
 | H-06 | Base de datos §4.2 | Pendiente (Fase 3/4): probar carreras entre modificaciones y reservas (`btree_gist` validado en Fase 1). |
 | H-07 | Arquitectura §5.1 | Pendiente (Fase 5B): probar dos créditos y reversión completa. |
 | H-08 | Seguridad §3.2 | Pendiente (Fase 5B): verificar descifrado autorizado y purga. |
@@ -130,7 +135,7 @@ Instaladas con `npm ci --ignore-scripts` (versiones exactas en [package.json](..
 | M-03 | Arquitectura §5.4 | Pendiente (Fase 4): probar transiciones válidas y denegadas. |
 | M-04 | Producto §3.1 | Pendiente (previo a Fase 5B): ratificar P3. |
 | M-05 | Base de datos §3.6 | **Validado en Fases 2.1, 2.2 y 2.3** para `profiles`, `rate_limit_buckets`, `recovery_authorizations`, `audit_logs`, `mfa_operations` y las 6 tablas multi-tenant (`0005`); continuar en catálogo/reservas en Fases 3–4. |
-| M-06 | Arquitectura §7 | Pendiente (Fase 2.4/4): simular caída del procesador y cuota agotada. |
+| M-06 | Arquitectura §7 | **Validado en Fase 2.4 (`notification-outbox.test.ts`, `ADR-018`)**: caída del proveedor (`503`/`500`) + reintento exponencial con misma `Idempotency-Key`, cuota agotada (`429` + `Retry-After` + alerta), pérdida de worker + fencing `claim_token`, descarte sin reenvío de OTP vencido/recordatorio obsoleto, abandono >24 h a `dead_letter` con revisión manual y exposición saneada solo para Admin AAL2. Extender con validaciones de versión de reserva real en Fase 4. |
 | M-07 | Arquitectura §9 | Pendiente (previo a producción): verificar precios, margen y consumo real. |
 | M-08 | Seguridad §5.1 | Pendiente (previo a datos reales): aprobar plazos de retención. |
 | M-09 | Seguridad §2.1–2.2 | **Cerrado en entorno local/CI (Fases 2.1 y 2.2):** confirmación obligatoria (Mailpit), renovación concurrente, recuperación atómica irreversible, logout resiliente, MFA TOTP obligatorio `AAL2` + respaldo y coordinación MFA (`0004`). **Pendiente:** SMTP Resend y validación Cloud previos a usuarios externos. |
@@ -140,11 +145,25 @@ Instaladas con `npm ci --ignore-scripts` (versiones exactas en [package.json](..
 
 ---
 
-## 7. Handoff técnico actual — Fase 2.3 cerrada
+## 7. Entrega técnica de la Fase 2.4 — cerrada
 
-- **Fase cerrada:** `Fase 2.3` (Esquema multi-tenant, planes, categorías, membresías, RLS y remediación `2.3-H01..03`/`2.3-M01`)
-- **Estado:** **Cerrada y aprobada** (dictamen favorable de Codex en [docs/REVIEW.md](REVIEW.md) + aprobación humana; commit local sin push).
-- **Siguiente fase autorizada:** **Fase 2.4** (`notification_outbox`, despachador recuperable con Resend HTTP y validación de programador `H-05`).
+- **Fase:** `Fase 2.4` (Remediación focalizada de `2.4-H02` y `2.4-H04` de la segunda auditoría en [docs/REVIEW.md](REVIEW.md); los otros 6 hallazgos están aprobados)
+- **Estado.** Cierre aprobado por el desarrollador humano tras el dictamen favorable de Codex. Los ocho hallazgos quedaron resueltos. Se conserva la evidencia de la última entrega de Gemini.
+- **Commit base:** `743d3bc` (Fase 2.3 cerrada y commiteada localmente sin push; `0008`–`0010` intactas sin nuevas migraciones ni dependencias)
+- **Alcance implementado en esta ronda (exclusivamente `2.4-H02` y `2.4-H04`):**
+  - **`2.4-H02` (revalidación post-renovación en `src/modules/notifications/dispatcher.ts`):** Tras `await renewNotificationLease(...)` con respuesta `renewed: true`, el despachador vuelve a consultar `nowFn()` (sin `await` intermedio antes de HTTP) y comprueba los tres límites: (a) caducidad (`expiresAt <= postRenewalNowMs + safetyMarginMs` → `cancelled` condicionado a `claimToken`), (b) ventana de 24 h en reintentos (`RETRY_PAST_IDEMPOTENCY_WINDOW` → `dead_letter` + `requiresManualReview: true` condicionado a `claimToken`) y (c) margen efectivo devuelto en `renewal.leaseUntil` (incluyendo `null`/inválido → `retry` seguro con `PRE_HTTP_LEASE_MARGIN_INSUFFICIENT`, `retryAfterSeconds: 5` y fencing por `claimToken`, sin sobrescribir a otro trabajador si `applied: false`). Con margen suficiente en los tres límites, sale exactamente un envío HTTP.
+  - **`2.4-H04` (eliminación de abandono por `seenIds` en `src/modules/notifications/dispatcher.ts`):** Se eliminó el corte post-reclamo por `seenIds`, de modo que cada reclamo confirmado por PostgreSQL dentro del límite `maxItems` se procesa y finaliza completamente (incluyendo reintentos habilitados nuevamente dentro de un lote lento, preservando `Idempotency-Key`, evitando filas abandonadas en `processing` y manteniendo exactitud de contadores).
+  - **Ajuste auxiliar detectado en integración (`src/modules/notifications/outbox.repo.ts`):** Al omitirse `scheduledFor` en `enqueueNotificationInTransaction`, se envía `NULL` para usar `COALESCE(p_scheduled_for, now())` de PostgreSQL en lugar de `new Date()` de Node, evitando que un desfase de milisegundos entre reloj de Node y PostgreSQL impida reclamar de inmediato filas recién encoladas.
+- **Pruebas ejecutadas y cantidades (local, PostgreSQL 17.12 + GoTrue `v2.199.0` + Mailpit + stub HTTP Resend en `127.0.0.1`):**
+  - `typecheck`, `lint`, `db:migrate` (×2, `11` migraciones idempotentes), `ADR-014` (×2), `build` standalone limpio sin credenciales y `git diff --check`: **OK**.
+  - **208/208 pruebas automatizadas en verde (`0` fallidas, `0` omitidas, `0` fugas de secretos):**
+    - `140` `test:unit` (`21` archivos; `+9` en `tests/unit/notifications-dispatcher.test.ts` cubriendo renovación demorada cruzando por separado `leaseUntil`, `leaseUntil` con otro worker ganando por fencing, `expiresAt`, ventana de 24 h a 62/63 s, escenario combinado 15 s/14 s/18 s, `leaseUntil: null`, margen suficiente con 1 envío único, y el escenario `2.4-H04` de 32 s con `maxAttempts = 2` y mensaje posterior en `limit: 10` y `limit: 6`).
+    - `39` `test:integration:app` (`8` archivos; `+1` test en `tests/integration/notification-outbox.test.ts` validando `2.4-H02` y `2.4-H04` contra PostgreSQL 17 real: recuperación post-renovación a `pending`, cancelación + purga OTP por `expiresAt`, `dead_letter` + revisión manual por ventana de 24 h, renovación real con espera de 2,2 s y 1 envío único, y escenario de 32 s con re-reclamo real, 2 intentos HTTP con misma `Idempotency-Key` y despacho del mensaje posterior).
+    - `3` `test:provider:guarantees`, `4` `test:recovery` y `22` `test:e2e` desktop + mobile.
+- **Limitaciones y riesgos pendientes:**
+  - Sin cambios respecto a la ronda anterior: entrega real externa y programador externo (`H-05`) permanecen deshabilitados (`EMAIL_TRANSPORT_MODE=disabled`), validador real de reserva en Fase 4, y pendientes arrastrados (`P2`, `R-01`, GitHub Actions remoto, Supabase Cloud, inventario MFA diferido, `2.3-L01`/`2.3-L02` y 4 avisos `moderate` solo en dev).
+- **Áreas revisadas por Codex en la última ronda:** `src/modules/notifications/dispatcher.ts`, `src/modules/notifications/outbox.repo.ts`, `tests/unit/notifications-dispatcher.test.ts` y `tests/integration/notification-outbox.test.ts`.
+- **Siguiente fase.** Fase 2.5 pendiente de autorización. Incluye la interfaz de alta de establecimientos y el panel administrativo de moderación, categorías y planes. Ratificar [P2](PRODUCT.md) antes de implementar cambios de plan.
 
 ---
 
@@ -160,4 +179,12 @@ Instaladas con `npm ci --ignore-scripts` (versiones exactas en [package.json](..
 | 2026-12-17 | Antigravity → Codex / Humano | Fase 2.3 sobre base `7a1bfef`: migración `0005` multi-tenant + `FORCE RLS` + FKs compuestas + repositorios/contexto (`168/168` pruebas en verde). | Revisada (`4` hallazgos en `docs/REVIEW.md`) |
 | 2026-12-17 | Codex → Humano / Antigravity | Auditoría 1 Fase 2.3 (`2.3-H01..03`, `2.3-M01` registrados en `docs/REVIEW.md`). | Pendiente de correcciones |
 | 2026-12-17 | Antigravity → Codex / Humano | Remediación Fase 2.3 (`0006`–`0007`, auditoría atómica en TX, serialización `FOR SHARE`/`FOR UPDATE` + CLI, protección `deposit_policy_*`, `can_access_professional` estricto; `174/174` pruebas en verde). | Revisada |
-| 2026-12-17 | Codex → Humano / Antigravity | Dictamen favorable de cierre local de Fase 2.3 (`2.3-H01..03` y `2.3-M01` verificados; `2.3-L01..02` como deuda técnica no bloqueante). | **Fase 2.3 cerrada y aprobada** |
+| 2026-12-17 | Codex → Humano / Antigravity | Dictamen favorable de cierre local de Fase 2.3 (`2.3-H01..03` y `2.3-M01` verificados; `2.3-L01..02` como deuda técnica no bloqueante; commit local `743d3bc`). | **Fase 2.3 cerrada y aprobada** |
+| 2026-12-17 | Antigravity → Codex / Humano | Fase 2.4 sobre base `743d3bc`: migraciones `0008`–`0009` (`notification_outbox`), transporte Resend HTTP nativo (`ADR-018`), despachador recuperable, endpoints cron/dead_letter (`192/192` pruebas en verde). | Revisada (`7` hallazgos en `docs/REVIEW.md`) |
+| 2026-12-17 | Codex → Humano / Antigravity | Auditoría 1 Fase 2.4 (`2.4-H01..H03`, `2.4-M01..M04` registrados en `docs/REVIEW.md`). | Pendiente de correcciones |
+| 2026-12-17 | Antigravity → Codex / Humano | Remediación 1 Fase 2.4 (`0010`, reclamo fila a fila + `renew_notification_lease`, purga `CHECK`/trigger OTP, aislamiento sobres corruptos, bloqueo versión sin validador, clasificación `409`, contrato estricto CLI; `198/198` pruebas en verde). | Revisada (`2` hallazgos abiertos) |
+| 2026-12-17 | Codex → Humano / Antigravity | Auditoría 2 Fase 2.4 (6 hallazgos aprobados; abiertos `2.4-H02` y `2.4-H04` en `docs/REVIEW.md`). | Pendiente de correcciones |
+| 2026-12-17 | Antigravity → Codex / Humano | Remediación 2 Fase 2.4 (`2.4-H02` revalidación post-renovación con reloj fresco y `renewal.leaseUntil`; `2.4-H04` proceso completo de reclamos válidos sin corte `seenIds`; `outbox.repo.ts` `scheduled_for` vía `now()` de PG; `208/208` pruebas en verde). | **`READY_FOR_CODEX_REVIEW`** |
+| 2026-12-17 | Codex → Humano | Dictamen favorable de la tercera auditoría de Fase 2.4. Ocho hallazgos resueltos. | Cierre aprobado |
+| 2026-12-17 | Humano → Codex y Gemini | Intercambio de roles aprobado bajo el protocolo V2. Codex asume dirección técnica e implementación y Gemini asume la auditoría independiente en las próximas entregas. | Vigente |
+| 2026-12-17 | Humano → Codex | Aprobación del cierre de Fase 2.4 y autorización del commit local sin push. La Fase 2.5 queda pendiente de autorización. | **Fase 2.4 cerrada** |

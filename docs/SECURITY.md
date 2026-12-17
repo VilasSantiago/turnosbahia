@@ -175,6 +175,6 @@ El dueño y el staff pueden cancelar turnos como profesionales dentro de su ámb
 
 Todo cambio que toque `identity/`, `bookings/`, `credits/`, `payments/`, `subscriptions/`, migraciones RLS o `env.ts` se clasifica como **ALTO RIESGO** y requiere obligatoriamente antes de cerrar la vertical:
 1. Revisión con `.agents/skills/insecure-defaults/SKILL.md` (6 categorías + filtro de refutación en 5 pasos).
-2. Revisión diferencial independiente por **Codex (GPT)** aplicando `.agents/skills/differential-review/SKILL.md`.
+2. Revisión diferencial independiente por el auditor designado en [STATUS.md](STATUS.md) aplicando `.agents/skills/differential-review/SKILL.md`.
 3. Evidencia verde de los tests de seguridad/concurrencia en Vitest (anti-IDOR, RLS, concurrencia de slots/cupos/créditos, firmas HMAC).
 4. Los reportes de auditoría se guardan únicamente en rutas aprobadas dentro del repositorio o se entregan en respuesta (nunca en Escritorio ni `~/.claude/`).

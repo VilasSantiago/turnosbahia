@@ -96,6 +96,9 @@ function createSafeHttpUrlSchema(fieldName: string) {
 }
 
 export type TrustedProxyMode = "none" | "vercel" | "reverse_proxy";
+export type EmailTransportMode = "disabled" | "resend";
+
+const DEFAULT_RESEND_API_BASE_URL = "https://api.resend.com";
 
 const runtimeEnvSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]),
@@ -144,11 +147,22 @@ const runtimeEnvSchema = z.object({
   CRON_SECRET: z
     .string()
     .min(32, "CRON_SECRET debe tener al menos 32 caracteres"),
+  EMAIL_TRANSPORT_MODE: z.enum(["disabled", "resend"]),
+  RESEND_API_KEY: z.string().trim().optional(),
+  RESEND_FROM_EMAIL: z
+    .email("RESEND_FROM_EMAIL debe ser un correo electrónico válido")
+    .optional(),
+  RESEND_API_BASE_URL: createSafeHttpUrlSchema("RESEND_API_BASE_URL"),
+  ADMIN_NOTIFICATION_EMAIL: z
+    .email("ADMIN_NOTIFICATION_EMAIL debe ser un correo electrónico válido")
+    .optional(),
 }).superRefine((data, ctx) => {
   // MEDIUM-01: impedir despliegue público con TRUSTED_PROXY_MODE=none (evita bucket compartido)
+  let appIsLoopback = false;
   try {
     const appHost = new URL(data.APP_URL).hostname;
-    if (!isLoopbackHostname(appHost) && data.TRUSTED_PROXY_MODE === "none") {
+    appIsLoopback = isLoopbackHostname(appHost);
+    if (!appIsLoopback && data.TRUSTED_PROXY_MODE === "none") {
       ctx.addIssue({
         path: ["TRUSTED_PROXY_MODE"],
         code: "custom",
@@ -158,6 +172,47 @@ const runtimeEnvSchema = z.object({
     }
   } catch {
     // APP_URL ya fue validado por createSafeHttpUrlSchema
+  }
+
+  // Fase 2.4 (fail-secure): modo resend exige API key válida y remitente explícito
+  if (data.EMAIL_TRANSPORT_MODE === "resend") {
+    if (!data.RESEND_API_KEY || !/^re_[A-Za-z0-9_]{12,}$/.test(data.RESEND_API_KEY)) {
+      ctx.addIssue({
+        path: ["RESEND_API_KEY"],
+        code: "custom",
+        message:
+          "EMAIL_TRANSPORT_MODE=resend exige RESEND_API_KEY con formato válido (re_...)",
+      });
+    }
+    if (!data.RESEND_FROM_EMAIL) {
+      ctx.addIssue({
+        path: ["RESEND_FROM_EMAIL"],
+        code: "custom",
+        message:
+          "EMAIL_TRANSPORT_MODE=resend exige RESEND_FROM_EMAIL configurado",
+      });
+    }
+  }
+
+  // Evitar exfiltración de RESEND_API_KEY a endpoints arbitrarios fuera de pruebas locales
+  try {
+    const resendUrl = new URL(data.RESEND_API_BASE_URL);
+    const isOfficialResend = resendUrl.origin === DEFAULT_RESEND_API_BASE_URL;
+    const isLocalOverride =
+      data.NODE_ENV !== "production" &&
+      appIsLoopback &&
+      isLoopbackHostname(resendUrl.hostname);
+
+    if (!isOfficialResend && !isLocalOverride) {
+      ctx.addIssue({
+        path: ["RESEND_API_BASE_URL"],
+        code: "custom",
+        message:
+          "RESEND_API_BASE_URL debe ser https://api.resend.com (solo se permite loopback en desarrollo/pruebas locales)",
+      });
+    }
+  } catch {
+    // RESEND_API_BASE_URL ya fue validado por createSafeHttpUrlSchema
   }
 });
 
@@ -206,6 +261,13 @@ export function parseRuntimeEnv(
     rawEnv.TRUSTED_PROXY_MODE?.trim() ||
     (rawEnv.VERCEL === "1" ? "vercel" : "none");
   const proxyHops = rawEnv.TRUSTED_PROXY_HOPS?.trim() || "1";
+  const emailTransportMode = rawEnv.EMAIL_TRANSPORT_MODE?.trim() || "disabled";
+  const resendApiKey = rawEnv.RESEND_API_KEY?.trim() || undefined;
+  const resendFromEmail = rawEnv.RESEND_FROM_EMAIL?.trim() || undefined;
+  const resendApiBaseUrl =
+    rawEnv.RESEND_API_BASE_URL?.trim() || DEFAULT_RESEND_API_BASE_URL;
+  const adminNotificationEmail =
+    rawEnv.ADMIN_NOTIFICATION_EMAIL?.trim() || undefined;
 
   const result = runtimeEnvSchema.safeParse({
     NODE_ENV: rawEnv.NODE_ENV,
@@ -222,6 +284,11 @@ export function parseRuntimeEnv(
     CREDIT_PEPPER: rawEnv.CREDIT_PEPPER,
     PORTAL_SESSION_SECRET: rawEnv.PORTAL_SESSION_SECRET,
     CRON_SECRET: rawEnv.CRON_SECRET,
+    EMAIL_TRANSPORT_MODE: emailTransportMode,
+    RESEND_API_KEY: resendApiKey,
+    RESEND_FROM_EMAIL: resendFromEmail,
+    RESEND_API_BASE_URL: resendApiBaseUrl,
+    ADMIN_NOTIFICATION_EMAIL: adminNotificationEmail,
   });
 
   if (!result.success) {

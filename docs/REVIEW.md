@@ -1,3 +1,94 @@
+# Auditoría de Fase 2.4 · 17 de diciembre de 2026
+
+Base `743d3bc`, incluidas las correcciones y la migración `0010`. **Dictamen técnico favorable para el cierre local de la Fase 2.4, sujeto a aprobación humana.** Ocho hallazgos resueltos. Sin bloqueos técnicos abiertos en el alcance revisado.
+
+## Tercera revisión · 17 de diciembre de 2026
+
+- **2.4-H02 resuelto.** El despachador vuelve a comprobar la vigencia del mensaje, la ventana de idempotencia y el plazo efectivo tras renovar. En las simulaciones de 18 y 63 segundos no inició HTTP y derivó el reintento a revisión. También pasaron los casos de caducidad, plazo insuficiente, pérdida de titularidad y envío único con margen suficiente.
+- **2.4-H04 resuelto.** Se eliminó el corte posterior al reclamo. En la simulación de 32 segundos el segundo intento conservó la clave de idempotencia. Con límite 6 quedó pendiente el mensaje siguiente sin reclamar y con límite 7 también se envió. Cada reclamo tuvo su finalización y los contadores coincidieron.
+- **Programación.** Se verificaron los parámetros SQL de encolado. Una fecha explícita se conserva y la omisión deja que PostgreSQL asigne la hora mediante la función de `0010`.
+
+**Validación independiente.** Pasaron TypeScript, ESLint, `git diff --check` y 137 de 140 pruebas unitarias, incluidas las nueve nuevas. El entorno bloqueó el canal IPC de `tsx` en tres pruebas del migrador. Las tres comprobaciones equivalentes pasaron con `node --import tsx`. Se revisó la nueva prueba de integración y se repitieron los escenarios con el despachador real y reloj, SQL y transporte simulados. Sin acceso al socket de Colima ni configuración local de integración, no se reprodujeron las 208 pruebas informadas por Gemini. Siguen pendientes el programador externo y la entrega real antes de habilitar correos externos.
+
+Las revisiones siguientes se conservan como historial.
+
+## Segunda revisión · 17 de diciembre de 2026
+
+### 2.4-H02 · HIGH · Corrección parcial. El plazo puede vencer mientras se espera la renovación
+
+**Evidencia.** El reclamo individual corrigió el lote lento original. En `src/modules/notifications/dispatcher.ts` (317, 363 y 416), tras esperar `renewNotificationLease`, una respuesta positiva llega al transporte sin volver a consultar el reloj ni usar `renewal.leaseUntil`. Reproducción con el despachador real, reloj, SQL y transporte simulados. Con plazo de 15 s y margen de 14 s, la validación terminó en el segundo 2. La renovación estableció el plazo hasta el segundo 17 y su respuesta se procesó en el segundo 18. El despachador inició HTTP en el 18, cuando también había vencido la ventana de idempotencia. Con plazo de 60 s y una ventana que terminaba en el segundo 62 se inició HTTP en el 63.
+
+**Impacto.** Una demora después de la renovación puede dejar el envío fuera del plazo, de la vigencia del mensaje o de las 24 h de idempotencia. Existe riesgo de duplicado. No se observó una entrega real duplicada.
+
+**Corrección y aceptación.** Tras la última espera y antes de HTTP, comprobar con un reloj actualizado la caducidad, el margen de idempotencia y el plazo efectivo devuelto. Si falta margen de titularidad, abstenerse de enviar y recuperar el trabajo de forma segura. Mantener la finalización condicionada al token. Probar renovación exitosa con respuesta demorada que cruce por separado cada límite. Exigir cero HTTP, sin sobrescribir a otro trabajador, cancelación por caducidad y revisión manual al agotarse la ventana. Con margen suficiente debe salir un único envío.
+
+### 2.4-H04 · HIGH · Nuevo. Un reintento reclamado por segunda vez queda abandonado
+
+**Evidencia.** En `dispatcher.ts` (131 y 144), el control `seenIds` corta el lote después de confirmar el reclamo. En `0010_notification_outbox_audit_fixes.sql` (412), la fila ya pasó a `processing`, rotó su token e incrementó `attempts`. Simulé un primer fallo temporal con espera de 30 s y cuatro envíos de 8 s. Al segundo 32 volvió a ser elegible la primera fila. Hubo seis reclamos, cinco finalizaciones y el resumen informó cinco reclamos. Quedó otro mensaje sin procesar.
+
+**Impacto.** Se consume un intento sin enviar y se detiene el lote. Con dos intentos permitidos, el paso 1C de `0010` (364) deriva esa fila abandonada a `dead_letter` al vencer el plazo, aunque solo se realizó una petición al proveedor.
+
+**Corrección y aceptación.** Procesar cada reclamo vigente dentro del límite del ciclo, incluso si es un reintento ya habilitado, o excluir los IDs procesados antes de modificar las filas. Probar el escenario de 32 s, con dos intentos máximos y un mensaje posterior. Comprobar que no haya intentos perdidos ni filas abandonadas, que los contadores coincidan con las transiciones y que el segundo intento real conserve la clave de idempotencia.
+
+### Hallazgos resueltos y validación
+
+- **H01 y H03.** La migración `0010` incluye los reintentos pendientes fuera de ventana y garantiza la purga terminal de OTP con saneamiento previo, trigger y restricción.
+- **M01 y M02.** Los sobres malformados se aíslan por fila y el cron excluye trabajos con versión esperada si falta el validador. La comprobación contra reservas reales corresponde a Fase 4.
+- **M03 y M04.** Se distinguen los conflictos de Resend y el ejecutor rechaza respuestas inválidas y redirecciones.
+- **Verificación independiente.** Pasaron TypeScript, ESLint, `git diff --check` y 128 de 131 pruebas unitarias. Tres pruebas del migrador fallaron por `EPERM` del canal IPC de `tsx`. Sus comprobaciones equivalentes con `node --import tsx` pasaron. Se revisaron las pruebas de integración y se realizaron simulaciones en memoria sin enviar correos. Sin acceso al socket de Colima ni configuración de integración local, no se reprodujeron las 198 pruebas informadas por Gemini.
+
+## Historial de la revisión inicial
+
+Las referencias siguientes corresponden a la entrega previa a `0010`. Para el estado actual prevalece la segunda revisión.
+
+## 2.4-H01 · HIGH · Reintentos pendientes fuera de la ventana de 24 horas
+
+**Evidencia e impacto.** En `0009_notification_outbox_hardening.sql` (263), un fallo puede volver a `pending`. Si el programador se interrumpe durante más de 24 h, en `0008_notification_outbox.sql` (555) solo se recuperan como incidentes los registros `processing`. La selección (609) excluye cualquier fila fuera de ventana. Un aviso al administrador sin caducidad queda pendiente indefinidamente y nunca llega a revisión. La prueba de abandono vigente parte de `processing`.
+
+**Corrección y aceptación.** Extender la transición a `dead_letter` con revisión manual a los reintentos vencidos en `pending`, preservando la cancelación por caducidad y la primera entrega de mensajes programados. Probar fallo temporal, vuelta a pendiente y reanudación tras 24 h en PostgreSQL. Exigir cero llamadas HTTP, una incidencia visible para Admin AAL2 y cero pendientes residuales al repetir el ciclo.
+
+## 2.4-H02 · HIGH · Envíos iniciados fuera del plazo de procesamiento o idempotencia
+
+**Evidencia e impacto.** En `dispatcher.ts` (81, 93, 95 y 213) se reclama todo el lote y se envía en serie. El cron pide 20 filas con plazo común de 60 s y el transporte admite 10 s por envío. El token se comprueba al guardar el resultado. Con reloj y transporte simulados, tres envíos de 8 s y plazo de 15 s, el tercero empezó en el segundo 16. Otro reintento empezó 3 s después de vencer la ventana de 24 h. Un segundo trabajador puede haber recuperado la fila y Resend ya podría admitir un duplicado. No se comprobó una entrega duplicada real.
+
+**Corrección y aceptación.** Reclamar al estar listo para enviar o renovar condicionalmente el plazo por fila, verificando estado y token antes del HTTP. Comprobar de nuevo caducidad y ventana de 24 h tras cualquier espera, con margen suficiente para la petición. Mantener HTTP fuera de la transacción. Probar dos trabajadores, lote lento, pérdida de titularidad y cruce de ambos vencimientos. El trabajador desactualizado no debe iniciar el envío ni sobrescribir el resultado. Derivar a revisión los reintentos fuera de ventana.
+
+## 2.4-H03 · HIGH · Retención del OTP cifrado después de un abandono
+
+**Evidencia e impacto.** Los pasos 1B y 1C de `0008` (565 y 588) pasan directamente a `dead_letter` sin limpiar `encrypted_envelope`. Si el trabajador cae en el último intento y el plazo vence antes que el OTP, el paso 1C conserva el código cifrado. El barrido de vencidos ya no procesa esa fila. La purga de `0009` solo cubre la finalización explícita. Incumple ADR-018, sin evidencia de exposición en texto plano.
+
+**Corrección y aceptación.** Aplicar la purga en toda transición terminal de OTP, preferentemente con una garantía de base de datos o en ambas ramas de recuperación. Contemplar filas previas afectadas sin borrar el historial operativo. Probar OTP aún vigente con un intento permitido, abandono, vencimiento del plazo y recuperación. Exigir `dead_letter`, revisión manual, sobre nulo y cero reenvíos. Cubrir también abandono fuera de ventana.
+
+## 2.4-M01 · MEDIUM · Un sobre inválido bloquea el lote
+
+**Evidencia e impacto.** `0009` (54) comprueba las claves del JSON. `outbox.repo.ts` (117, 308 y 318) valida sus tipos dentro de la transacción de reclamo. Con `keyVersion` como cadena y otra fila válida, la simulación falló antes del primer envío. La excepción revierte el reclamo completo, sin consumir intentos ni aislar la fila defectuosa.
+
+**Corrección y aceptación.** Validar tipos al encolar y aislar la lectura inválida por elemento después de confirmar el reclamo, o apartarla en SQL. Probar lote mixto. Solo la fila defectuosa debe ir a revisión, con purga si es OTP, y la válida debe enviarse una vez.
+
+## 2.4-M02 · MEDIUM · El cron omite la comprobación de versión de reserva
+
+**Evidencia e impacto.** `dispatcher.ts` (116) permite omitir `preSendValidator` y el POST de `src/app/api/internal/cron/notifications/route.ts` lo omite. En una simulación, se envió un recordatorio con versión esperada sin validarla. `0008` (879) cancela solo pendientes. La prueba de integración (685) inyecta un validador ausente en el cron. El riesgo se materializa cuando se conecten reservas en Fase 4.
+
+**Corrección y aceptación.** Hasta disponer del dominio, impedir el envío de trabajos que requieran esta comprobación si no hay validador. Se puede diferir su procesamiento o excluirlos explícitamente del despacho. Probar el recorrido del cron sin validador, versión obsoleta y versión vigente con validador simulado. Solo el último caso debe enviar. Preservar los avisos al administrador.
+
+## 2.4-M03 · MEDIUM · Conflictos de Resend con acciones distintas
+
+**Evidencia e impacto.** `resend-transport.ts` (177) clasifica cualquier 409 como reintentable. Las simulaciones de `concurrent_idempotent_requests` e `invalid_idempotent_request` devolvieron el mismo resultado. El segundo indica un cuerpo distinto para la misma clave. Repetirlo consume intentos sin resolver la discrepancia. Ver [errores de Resend](https://resend.com/docs/api-reference/errors).
+
+**Corrección y aceptación.** Clasificar por nombre de error seguro. Reintentar la concurrencia con la misma clave y derivar el cuerpo divergente a revisión sin reenvío automático ni rotación de clave. Probar ambos casos y un 409 sin cuerpo interpretable. Evitar registrar respuestas crudas.
+
+## 2.4-M04 · MEDIUM · El ejecutor puede informar éxito sin despacho
+
+**Evidencia e impacto.** En `src/db/run-notifications-worker.ts`, `invokeNotificationsCronEndpoint` decide el éxito por `response.ok`. Una respuesta HTML 200 simulada produjo `ok: true` con `summary: null`. La CLI informaría éxito con contadores en cero. Esto puede ocultar un programador apuntando a una página equivocada.
+
+**Corrección y aceptación.** Validar el contrato de éxito del endpoint, incluido `ok: true` y contadores válidos. Rechazar HTML, JSON inválido, respuesta negativa y redirección inesperada. Probar salida de error segura para esos casos y éxito para una cola vacía real. Verificar el recorrido CLI → POST habilitado → transporte simulado sin credenciales externas.
+
+## Verificación independiente
+
+Pasaron TypeScript, ESLint, `git diff --check` y 124 pruebas unitarias, incluidas las 10 nuevas. Tres casos de CLI del migrador se verificaron por separado con `node --import tsx` para evitar la restricción IPC del entorno. Se usaron simulaciones en memoria del despachador, SQL y transporte, sin correos reales. H01 y H03 se identificaron por revisión SQL. Sin acceso al socket Docker, no se reprodujeron las 192 pruebas informadas por Gemini. El programador externo y la entrega real siguen pendientes según STATUS.
+
+---
+
 # Auditoría de Fase 2.3 · 17 de diciembre de 2026
 
 Base `7a1bfef`, incluidos los archivos nuevos sin seguimiento. **Dictamen favorable para el cierre local de la Fase 2.3, sujeto a aprobación humana.** Los cuatro hallazgos originales están resueltos. Sin bloqueos pendientes.

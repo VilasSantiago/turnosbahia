@@ -30,12 +30,13 @@ Ante cualquier conflicto entre una skill instalada y este documento, **prevalece
 
 ### 2.1 Distribución de responsabilidades
 - **Desarrollador humano (Product Owner):** define objetivos y prioridades; autoriza el inicio de cada fase funcional; resuelve decisiones comerciales/arquitectónicas fuera del alcance aprobado; aprueba el resultado final y autoriza commits, push y despliegues.
-- **Antigravity / Gemini (Implementation Engineer):** responsable autónomo dentro de cada fase autorizada de análisis técnico, planificación interna, implementación, aplicación de skills relevantes, testing, depuración, corrección de errores propios, documentación técnica afectada y preparación de entrega para Codex.
-- **Codex / GPT (Principal Engineer / Independent Auditor):** realiza auditoría independiente al cierre de fase sobre arquitectura, seguridad, autorización, integridad de datos, concurrencia, calidad, requisitos, pruebas y deuda técnica, y emite dictamen de aprobación. No implementa funcionalidades ni corrige código directamente salvo autorización humana expresa.
+- **Implementación y dirección técnica.** El implementador analiza, diseña, desarrolla, prueba, depura y documenta la fase autorizada. Prepara la entrega y resuelve los hallazgos cuya corrección autorice el desarrollador humano.
+- **Auditoría independiente.** El auditor revisa arquitectura, seguridad, autorización, integridad de datos, concurrencia, calidad, requisitos, pruebas y deuda técnica. Emite un dictamen sin modificar la implementación.
+- **Asignación vigente.** Consultar la cabecera de `docs/STATUS.md` antes de actuar. El desarrollador humano puede intercambiar los roles de Codex y Gemini. Registrar cada cambio con su alcance y conservar la autoría de entregas anteriores. Quien implementó una entrega no puede emitir su dictamen independiente. Cambiar roles no autoriza iniciar ni cerrar fases, hacer commits o desplegar.
 
 ### 2.2 Autonomía por fase y autorizaciones permanentes
 - La unidad de aprobación humana es cada **fase funcional** identificada en `docs/STATUS.md` (ej. `Fase 2.3`), no cada archivo, componente o subetapa interna.
-- Una autorización humana para iniciar una fase habilita a Gemini a ejecutar de extremo a extremo y sin pausas intermedias: análisis → planificación interna → implementación incremental → testing focalizado → corrección de errores → validación completa de fase → documentación afectada → preparación para auditoría independiente (`READY_FOR_CODEX_REVIEW`). No detenerse para presentar planes internos, pseudocódigo, listas de archivos ni propuestas rutinarias; resolver autónomamente decisiones técnicas ordinarias compatibles con la arquitectura aprobada.
+- Al autorizar una fase, el desarrollador humano habilita al implementador a trabajar sin pausas intermedias desde el análisis y la planificación interna hasta el desarrollo incremental, las pruebas focalizadas, la validación completa, la documentación y la entrega al auditor. Resolver las decisiones técnicas ordinarias dentro de la arquitectura aprobada sin solicitar aprobaciones por subetapa.
 - **Autorizaciones permanentes dentro de una fase aprobada (sin ampliar alcance funcional):**
   - Crear y modificar archivos necesarios para las funcionalidades aprobadas.
   - Crear y ejecutar migraciones no destructivas conforme al modelo de datos aprobado, exclusivamente sobre bases locales de desarrollo y testing.
@@ -56,8 +57,8 @@ Detenerse y consultar al desarrollador humano únicamente ante:
 Ante un bloqueo, completar primero las tareas independientes seguras antes de detenerse.
 
 ### 2.4 Comunicación mediante repositorio, política de auditoría y cierre de fase
-- **Fuente compartida de verdad:** usar `docs/STATUS.md` como punto de handoff técnico sin intercambiar reportes extensos manuales. Al completar una fase, registrar un bloque breve en `docs/STATUS.md` con: identificador de fase, estado `READY_FOR_CODEX_REVIEW`, commit base, alcance implementado, decisiones técnicas nuevas, pruebas ejecutadas y cantidades, limitaciones, riesgos pendientes y áreas de revisión especial (sin enumerar todos los archivos si pueden consultarse vía Git; preservar historial previo).
-- **Hallazgos de Codex (`docs/REVIEW.md`):** Codex está autorizado a crear o actualizar exclusivamente `docs/REVIEW.md` solo cuando existan hallazgos relevantes (con ID, severidad, evidencia concreta, impacto, corrección requerida y criterio de aceptación). Gemini consulta `docs/REVIEW.md` cuando el humano indica resolver una auditoría y no aplica cambios de auditoría sin autorización. No crear `docs/REVIEW.md` si no hay hallazgos.
+- **Entrega por repositorio.** El implementador registra en `docs/STATUS.md` la fase, el implementador, el auditor, el commit base, el alcance, las decisiones nuevas, las pruebas y cantidades, los riesgos y las áreas de revisión. Usar `READY_FOR_GEMINI_REVIEW` cuando audita Gemini y `READY_FOR_CODEX_REVIEW` cuando audita Codex. Conservar el historial y evitar duplicar en el chat los informes o inventarios disponibles en Git.
+- **Hallazgos de auditoría.** El auditor solo puede editar `docs/REVIEW.md` para registrar hallazgos relevantes o verificar su resolución. Incluir ID, severidad, evidencia, impacto, corrección requerida y criterio de aceptación. Si no hay hallazgos, comunicar el dictamen sin crear el archivo. El implementador consulta el informe y espera autorización humana antes de aplicar correcciones de auditoría.
 - **Política de severidad:**
   - `CRITICAL`: bloquea el desarrollo afectado y exige resolución.
   - `HIGH`: resolver antes del cierre del módulo afectado.
@@ -65,7 +66,7 @@ Ante un bloqueo, completar primero las tareas independientes seguras antes de de
   - `LOW`: mejora opcional; no bloquea avance ni dispara ciclos por preferencias estilísticas u optimizaciones prematuras.
   - Tras una auditoría, revisar únicamente los cambios correctivos y su impacto, salvo evidencia de regresión más amplia.
 - **Cambios de ALTO RIESGO:** todo cambio en autenticación, autorización, aislamiento multi-tenant, concurrencia de reservas, límites de planes, códigos de crédito o pagos debe revisarse con `insecure-defaults` y `differential-review`.
-- **Cierre de fase:** tras dictamen favorable de Codex y aprobación humana, actualizar `docs/STATUS.md` como fase cerrada, consolidar documentación afectada, verificar inventario Git, proponer mensaje de commit, ejecutar commit local únicamente si fue autorizado e identificar la siguiente fase. Nunca hacer `push` ni despliegues sin autorización.
+- **Cierre de fase:** tras dictamen favorable del auditor y aprobación humana, el implementador debe actualizar `docs/STATUS.md` como fase cerrada, consolidar documentación afectada, verificar inventario Git, proponer mensaje de commit, ejecutar commit local únicamente si fue autorizado e identificar la siguiente fase. Nunca hacer `push` ni despliegues sin autorización.
 
 ---
 
@@ -117,11 +118,11 @@ Inventario detallado (commits SHA, licencias y adaptaciones) en `.agents/SKILLS.
 | `web-design-guidelines` | Revisión de UI, accesibilidad, formularios y UX | Usar exclusivamente la referencia local `references/command.md`; prohibido descargar reglas desde red. |
 | `supabase-postgres-best-practices` | Diseño de esquemas, migraciones, índices, locks y RLS en PostgreSQL | Aplicar principios generales de PostgreSQL; ignorar notas específicas de Supabase cloud si no se usa ese proveedor. |
 | `insecure-defaults` | Auditorías de seguridad, configuración, auth, secretos y CORS | Aplicar el filtro de refutación en 5 pasos antes de reportar; cero ejecutables externos. |
-| `differential-review` | Revisión de seguridad sobre PRs, commits y diffs (principalmente Codex) | Guardar reportes únicamente dentro del proyecto en ruta autorizada o entregar en respuesta; **nunca** escribir en Escritorio ni `~/.claude/`. |
+| `differential-review` | Revisión de seguridad sobre PRs, commits y diffs (auditor independiente) | Guardar reportes únicamente dentro del proyecto en ruta autorizada o entregar en respuesta; **nunca** escribir en Escritorio ni `~/.claude/`. |
 | `test-driven-development` | Implementación de lógica de dominio, endpoints y corrección de bugs | Respetar ciclo Rojo → Verde → Refactor y ejecutar las suites correspondientes antes de reportar éxito. No hacer commits sin autorización. |
 | `vercel-react-best-practices` | Creación, revisión o refactorización de componentes React, páginas/rutas Next.js App Router, carga de datos y optimización de bundle/render | Aplicar bajo las restricciones vinculantes detalladas abajo; ante cualquier conflicto prevalece `AGENTS.md`. |
 
-### Restricciones vinculantes para `vercel-react-best-practices` (auditoría Codex)
+### Restricciones vinculantes para `vercel-react-best-practices`
 
 1. **Prohibido compartir datos privados entre solicitudes mediante cachés globales** (ej. `LRUCache` a nivel de módulo con datos de usuarios o tenants).
 2. **Toda operación privada requiere autenticación y autorización previa en servidor** (respetando RBAC y aislamiento multi-tenant). Las operaciones públicas expresamente permitidas por la matriz RBAC deben validar permisos, entradas y controles antiabuso en servidor, permitiendo visitantes sin cuenta cuando el requisito correspondiente así lo establezca.
@@ -142,11 +143,11 @@ Mantener actualizada esta estructura con responsabilidad única sin duplicacione
 - `docs/REQUIREMENTS.md`: requisitos funcionales (`RF-*`), no funcionales (`RNF-*`) y criterios de aceptación.
 - `docs/ARCHITECTURE.md`: stack aprobado, módulos, algoritmo de disponibilidad, pagos, notificaciones Resend, testing y despliegue.
 - `docs/DATABASE.md`: modelo ER en PostgreSQL, constraint `EXCLUDE USING gist`, locks, índices y RLS multi-tenant.
-- `docs/SECURITY.md`: modelo de amenazas, RBAC, protección DNI + OTP, cifrado AES-256-GCM/HMAC, Ley 25.326 y auditoría Codex.
+- `docs/SECURITY.md`: modelo de amenazas, RBAC, protección DNI + OTP, cifrado AES-256-GCM/HMAC, Ley 25.326 y auditoría independiente.
 - `docs/ROADMAP.md`: fases verticales iterativas e hitos verificables.
 - `docs/DECISIONS.md`: registro cronológico de decisiones técnicas y de negocio (ADRs).
-- `docs/STATUS.md`: estado vivo de etapa actual, tareas completadas, riesgos y handoff Antigravity ↔ Codex (`READY_FOR_CODEX_REVIEW`).
-- `docs/REVIEW.md` *(opcional, gestionado solo por Codex)*: hallazgos de auditoría accionables cuando existan.
+- `docs/STATUS.md`: estado vivo de etapa actual, tareas completadas, riesgos y asignación vigente de roles y entregas entre Antigravity y Codex.
+- `docs/REVIEW.md` *(opcional, gestionado solo por el auditor)*: hallazgos de auditoría accionables cuando existan.
 
 ---
 

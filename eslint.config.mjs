@@ -36,6 +36,8 @@ const eslintConfig = [
                 "**/db/promote-admin",
                 "@/db/resolve-mfa-operation",
                 "**/db/resolve-mfa-operation",
+                "@/db/run-notifications-worker",
+                "**/db/run-notifications-worker",
               ],
               message:
                 "H-02 / HIGH-01: el runtime web tiene prohibido importar credenciales, migradores o utilidades administrativas CLI.",

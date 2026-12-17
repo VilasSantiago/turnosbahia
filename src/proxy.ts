@@ -44,8 +44,11 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // Los Route Handlers de /api/auth/* gestionan directamente cookies y headers no-cache
-  if (pathname.startsWith("/api/auth")) {
+  // Los Route Handlers de /api/auth/* y /api/internal/cron/* gestionan directamente auth y no-cache
+  if (
+    pathname.startsWith("/api/auth") ||
+    pathname.startsWith("/api/internal/cron")
+  ) {
     const res = NextResponse.next();
     applyAuthNoCacheHeaders(res.headers);
     return res;

@@ -59,6 +59,9 @@ export async function runWithActorContext<
     await tx.execute(
       sql`SELECT set_config('app.portal_identity_id', '', true)`,
     );
+    await tx.execute(
+      sql`SELECT set_config('app.worker_scope', '', true)`,
+    );
 
     return fn(tx);
   });
@@ -96,6 +99,43 @@ export async function runWithPortalContext<
     await tx.execute(sql`SELECT set_config('app.actor_aal', '', true)`);
     await tx.execute(
       sql`SELECT set_config('app.portal_identity_id', ${identityStr}, true)`,
+    );
+    await tx.execute(
+      sql`SELECT set_config('app.worker_scope', '', true)`,
+    );
+
+    return fn(tx);
+  });
+}
+
+/**
+ * Ejecuta una transacción breve bajo el ámbito local de worker de notificaciones
+ * (`app.worker_scope = 'notification_dispatcher'`), limpiando explícitamente
+ * cualquier identidad de usuario o portal. Jamás mantener abierta durante HTTP.
+ */
+export async function runWithNotificationWorkerContext<
+  TSchema extends Record<string, unknown>,
+  TResult,
+>(
+  db: PostgresJsDatabase<TSchema>,
+  fn: (
+    tx: Parameters<Parameters<PostgresJsDatabase<TSchema>["transaction"]>[0]>[0],
+  ) => Promise<TResult>,
+): Promise<TResult> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SET LOCAL statement_timeout = '5s'`);
+    await tx.execute(
+      sql`SELECT set_config('request.jwt.claim.sub', '', true)`,
+    );
+    await tx.execute(
+      sql`SELECT set_config('request.jwt.claim.role', '', true)`,
+    );
+    await tx.execute(sql`SELECT set_config('app.actor_aal', '', true)`);
+    await tx.execute(
+      sql`SELECT set_config('app.portal_identity_id', '', true)`,
+    );
+    await tx.execute(
+      sql`SELECT set_config('app.worker_scope', 'notification_dispatcher', true)`,
     );
 
     return fn(tx);

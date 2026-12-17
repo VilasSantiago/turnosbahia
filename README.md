@@ -2,7 +2,7 @@
 
 Plataforma web comercial **SaaS B2B2C + Marketplace local** para la gestión y reserva online de turnos de servicios, con lanzamiento inicial en **Bahía Blanca, Argentina** y arquitectura geográficamente agnóstica preparada para expansión.
 
-> **Estado actual:** **Fase 1 (`821bba4`), Fase 2.1 (`05bdbcd`) y Fase 2.2 cerradas.** **Fase 2.3** (multi-tenant, establecimientos, categorías, planes y moderación) autorizada en curso bajo Protocolo Autónomo V2. Ver [docs/STATUS.md](docs/STATUS.md).
+> **Fase 2.4 cerrada.** La cola de notificaciones está implementada y validada en local. El envío externo de correos y el programador externo siguen deshabilitados. Consultá [docs/STATUS.md](docs/STATUS.md) para ver el avance y las decisiones pendientes.
 
 ---
 
@@ -31,7 +31,7 @@ Cada documento tiene responsabilidad única (sin duplicar definiciones):
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Arquitectura modular, estructura de carpetas, algoritmo de disponibilidad, pagos, testing y despliegue. |
 | [docs/DATABASE.md](docs/DATABASE.md) | Modelo ER en PostgreSQL, constraints anti-*double-booking*, locks, índices y RLS multi-tenant. |
 | [docs/SECURITY.md](docs/SECURITY.md) | Modelo de amenazas, RBAC, protección del acceso por DNI + OTP, cifrado, privacidad (Ley 25.326) y auditoría. |
-| [docs/ROADMAP.md](docs/ROADMAP.md) | Fases verticales iterativas, compuertas TDD/Codex y criterio de salida a producción. |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | Fases verticales iterativas, controles de TDD y auditoría independiente y criterio de salida a producción. |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Registro cronológico de decisiones técnicas y de negocio (ADRs), incluyendo `ADR-014` validado en PostgreSQL 17 local (pendiente de validación en Supabase Cloud). |
 | [docs/STATUS.md](docs/STATUS.md) | Estado vivo, dependencias/versiones instaladas, resultados de auditorías, alertas pendientes y handoff Antigravity ↔ Codex. |
 
@@ -84,7 +84,7 @@ supabase start --exclude realtime,storage-api,imgproxy,postgrest,postgres-meta,s
   printf 'DATABASE_MIGRATION_URL=postgresql://turnosbahia_migrator:%s@127.0.0.1:54322/postgres\n' "$MIGRATOR_PWD" > .env.migration.local
 )
 
-# 3. Aplicar migraciones Drizzle idempotentes (0000..0007: esquemas, profiles, rate limiting, recovery, audit_logs, coordinación MFA y núcleo multi-tenant + RLS)
+# 3. Aplicar migraciones Drizzle idempotentes (0000..0010, incluidos el núcleo multi-tenant, RLS y la cola de notificaciones)
 #    y bootstrap ADR-014 (FK física profiles.id -> auth.users.id en local)
 (set -a; source .env.migration.local; set +a; npm run db:migrate)
 psql -q "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f supabase/bootstrap/01-profiles-auth-fk.sql
@@ -118,7 +118,8 @@ Procedimientos administrativos CLI aislados del runtime web (requieren subshell 
 
 ## Metodología de desarrollo
 
-El proyecto opera bajo el **Protocolo de Desarrollo Autónomo V2** definido en [AGENTS.md](AGENTS.md), con autoridad final del desarrollador humano:
-- **Antigravity (Gemini):** ejecución autónoma de extremo a extremo dentro de cada fase autorizada (análisis, implementación, pruebas, corrección y documentación).
-- **Codex (GPT):** auditoría independiente al cierre de fase sobre arquitectura, seguridad (`differential-review`, `insecure-defaults`), concurrencia y pruebas; comunica hallazgos accionables mediante `docs/REVIEW.md` cuando corresponda.
-- **Handoff:** coordinado a través del repositorio en [docs/STATUS.md](docs/STATUS.md).
+El proyecto opera bajo el **Protocolo de Desarrollo Autónomo V2** definido en [AGENTS.md](AGENTS.md), con autoridad final del desarrollador humano. La cabecera de [docs/STATUS.md](docs/STATUS.md) indica qué agente ocupa cada rol.
+
+- **Implementación.** El agente responsable desarrolla, prueba, corrige y documenta cada fase autorizada.
+- **Auditoría independiente.** El otro agente revisa arquitectura, seguridad, concurrencia y pruebas al cierre de la fase. Registra los hallazgos en [docs/REVIEW.md](docs/REVIEW.md) cuando corresponda.
+- **Aprobación.** El desarrollador humano autoriza el cierre y el inicio de la siguiente fase.
