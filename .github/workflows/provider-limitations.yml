@@ -1,0 +1,320 @@
+name: Provider Limitations — GoTrue Characterization (Manual)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: provider-limitations-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  characterize-gotrue:
+    name: Characterize upstream GoTrue concurrency limitations (R-01)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+
+      - name: Install dependencies (no lifecycle scripts)
+        run: npm ci --ignore-scripts
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v3
+        with:
+          version: "3.6.0"
+
+      - name: Start Supabase local stack (PostgreSQL 17 + Auth + Mailpit, fixed diagnostics only)
+        run: |
+          LOG_FILE="$(mktemp)"
+          trap 'rm -f "$LOG_FILE"' EXIT
+          set +e
+          supabase start --exclude realtime,storage-api,imgproxy,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor >"$LOG_FILE" 2>&1
+          START_EXIT=$?
+          set -e
+          if [ "$START_EXIT" -ne 0 ]; then
+            DIAG="$(node -e '
+              const fs = require("node:fs");
+              const raw = fs.readFileSync(process.argv[1], "utf8");
+              const checks = [
+                [/cannot connect to the docker daemon|is the docker daemon running|docker\.sock|docker.*not running/i, "Docker daemon unavailable or unreachable."],
+                [/port.*already (?:in use|allocated)|address already in use/i, "Required local port is already in use."],
+                [/not healthy|unhealthy|health ?check|failed to inspect container health|container.*exited/i, "One or more local Supabase containers failed health checks."],
+                [/pull access denied|failed to resolve|no such host|dial tcp|i\/o timeout|context deadline exceeded/i, "Container image pull or network failure during startup."],
+                [/no space left on device|out of memory|cannot allocate memory/i, "Insufficient disk space or memory on runner."],
+                [/config\.toml|failed to parse|invalid config/i, "Invalid local Supabase configuration."],
+              ];
+              const matched = checks.filter(([re]) => re.test(raw)).map(([, msg]) => msg);
+              process.stdout.write(
+                matched.length > 0
+                  ? matched.join(" ")
+                  : "Unclassified supabase start failure (raw process output suppressed to prevent credential exposure).",
+              );
+            ' "$LOG_FILE")"
+            echo "supabase start failed (exit=$START_EXIT): $DIAG" >&2
+            exit "$START_EXIT"
+          fi
+          echo "Supabase local stack started (raw output suppressed to prevent credential exposure)."
+
+      - name: Bootstrap separated DB roles and ephemeral secrets
+        id: bootstrap
+        env:
+          SUPABASE_ADMIN_DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: |
+          MIGRATOR_PWD="$(openssl rand -hex 24)"
+          APP_PWD="$(openssl rand -hex 24)"
+          MIGRATOR_URL="postgresql://turnosbahia_migrator:${MIGRATOR_PWD}@127.0.0.1:54322/postgres"
+          APP_URL_DB="postgresql://turnosbahia_app:${APP_PWD}@127.0.0.1:54322/postgres"
+          ENCRYPTION_KEY_VAL="$(openssl rand -hex 32)"
+          DNI_PEPPER_VAL="$(openssl rand -hex 32)"
+          OTP_PEPPER_VAL="$(openssl rand -hex 32)"
+          CREDIT_PEPPER_VAL="$(openssl rand -hex 32)"
+          PORTAL_SECRET_VAL="$(openssl rand -hex 32)"
+          CRON_SECRET_VAL="$(openssl rand -hex 32)"
+
+          SUPA_STATUS_JSON="$(supabase status -o json)"
+          SUPA_API_URL="$(node -e 'const raw = process.argv[1]; const s = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1)); console.log(s.API_URL || "http://127.0.0.1:54321");' "$SUPA_STATUS_JSON")"
+          SUPA_PUB_KEY="$(node -e 'const raw = process.argv[1]; const s = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1)); console.log(s.PUBLISHABLE_KEY || s.ANON_KEY || "");' "$SUPA_STATUS_JSON")"
+
+          echo "::add-mask::$MIGRATOR_PWD"
+          echo "::add-mask::$APP_PWD"
+          echo "::add-mask::$MIGRATOR_URL"
+          echo "::add-mask::$APP_URL_DB"
+          echo "::add-mask::$SUPA_PUB_KEY"
+          echo "::add-mask::$ENCRYPTION_KEY_VAL"
+          echo "::add-mask::$DNI_PEPPER_VAL"
+          echo "::add-mask::$OTP_PEPPER_VAL"
+          echo "::add-mask::$CREDIT_PEPPER_VAL"
+          echo "::add-mask::$PORTAL_SECRET_VAL"
+          echo "::add-mask::$CRON_SECRET_VAL"
+
+          psql -q "$SUPABASE_ADMIN_DB_URL" \
+            -v migrator_password="$MIGRATOR_PWD" \
+            -v app_password="$APP_PWD" \
+            -f supabase/bootstrap/00-roles.sql
+
+          # DATABASE_MIGRATION_URL NO se exporta a GITHUB_ENV; se entrega acotada por step output.
+          echo "migration_url=$MIGRATOR_URL" >> "$GITHUB_OUTPUT"
+          echo "app_db_url=$APP_URL_DB" >> "$GITHUB_OUTPUT"
+          echo "supabase_url=$SUPA_API_URL" >> "$GITHUB_OUTPUT"
+          echo "supabase_publishable_key=$SUPA_PUB_KEY" >> "$GITHUB_OUTPUT"
+          echo "encryption_key=$ENCRYPTION_KEY_VAL" >> "$GITHUB_OUTPUT"
+          echo "dni_pepper=$DNI_PEPPER_VAL" >> "$GITHUB_OUTPUT"
+          echo "otp_pepper=$OTP_PEPPER_VAL" >> "$GITHUB_OUTPUT"
+          echo "credit_pepper=$CREDIT_PEPPER_VAL" >> "$GITHUB_OUTPUT"
+          echo "portal_secret=$PORTAL_SECRET_VAL" >> "$GITHUB_OUTPUT"
+          echo "cron_secret=$CRON_SECRET_VAL" >> "$GITHUB_OUTPUT"
+
+      - name: Run Drizzle SQL migrations and ADR-014 FK bootstrap (idempotent)
+        id: migrate
+        env:
+          DATABASE_MIGRATION_URL: ${{ steps.bootstrap.outputs.migration_url }}
+          SUPABASE_ADMIN_DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: |
+          npm run db:migrate
+          npm run db:migrate
+          psql -q "$SUPABASE_ADMIN_DB_URL" -f supabase/bootstrap/01-profiles-auth-fk.sql
+          psql -q "$SUPABASE_ADMIN_DB_URL" -f supabase/bootstrap/01-profiles-auth-fk.sql
+
+      - name: Run provider-limitations characterization (upstream GoTrue R-01)
+        id: characterize
+        env:
+          NODE_ENV: test
+          APP_URL: http://127.0.0.1:3100
+          DATABASE_MIGRATION_URL: ${{ steps.bootstrap.outputs.migration_url }}
+          SUPABASE_ADMIN_DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+          DATABASE_URL: ${{ steps.bootstrap.outputs.app_db_url }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ steps.bootstrap.outputs.supabase_url }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ steps.bootstrap.outputs.supabase_publishable_key }}
+          ENCRYPTION_KEY: ${{ steps.bootstrap.outputs.encryption_key }}
+          ENCRYPTION_KEY_VERSION: "1"
+          DNI_PEPPER: ${{ steps.bootstrap.outputs.dni_pepper }}
+          OTP_PEPPER: ${{ steps.bootstrap.outputs.otp_pepper }}
+          CREDIT_PEPPER: ${{ steps.bootstrap.outputs.credit_pepper }}
+          PORTAL_SESSION_SECRET: ${{ steps.bootstrap.outputs.portal_secret }}
+          CRON_SECRET: ${{ steps.bootstrap.outputs.cron_secret }}
+        run: |
+          npm run test:provider:limitations -- \
+            --reporter=default \
+            --reporter=json \
+            --outputFile.json=/tmp/provider-limitations-report.json
+
+      - name: Publish sanitized characterization summary
+        if: ${{ !cancelled() && (steps.characterize.outcome == 'success' || steps.characterize.outcome == 'failure') }}
+        env:
+          CHARACTERIZE_OUTCOME: ${{ steps.characterize.outcome }}
+          REPORT_PATH: /tmp/provider-limitations-report.json
+        run: |
+          GOTRUE_IMAGE="$(docker ps --format '{{.Image}}' | grep -i gotrue | head -n 1 || true)"
+          GOTRUE_IMAGE="${GOTRUE_IMAGE:-desconocida}"
+          export GOTRUE_IMAGE
+          node <<'EOF'
+          const fs = require("node:fs");
+          const summaryPath = process.env.GITHUB_STEP_SUMMARY;
+          const reportPath = process.env.REPORT_PATH;
+          const outcome = process.env.CHARACTERIZE_OUTCOME || "unknown";
+          const gotrueImage = process.env.GOTRUE_IMAGE || "desconocida";
+
+          const INFRA_PATTERNS = [
+            /Test timed out/i,
+            /TimeoutError/i,
+            /ETIMEDOUT|ECONNREFUSED|ECONNRESET|ENOTFOUND/i,
+            /fetch failed/i,
+            /AuthRetryableFetchError/i,
+            /Error de red invalidó experimento/i,
+            /No se pudo crear usuario sintético/i,
+            /Login fallido/i,
+            /Estado inicial no confirmado vacío/i,
+            /Cannot find module|EACCES|EPERM|password authentication failed|connection terminated/i,
+          ];
+
+          const KNOWN_LIMITATION_PATTERNS = [
+            /AMBAS tuvieron éxito/,
+            /GoTrue excedió max_enrolled_factors=2 bajo 4 enroll\(\) concurrentes/,
+          ];
+
+          function classifyFailure(failureMessages) {
+            const joined = Array.isArray(failureMessages)
+              ? failureMessages.join("\n")
+              : "";
+            if (!joined.trim()) {
+              return "inconclusive";
+            }
+            if (INFRA_PATTERNS.some((re) => re.test(joined))) {
+              return "infra_or_execution_error";
+            }
+            if (KNOWN_LIMITATION_PATTERNS.some((re) => re.test(joined))) {
+              return "known_limitation";
+            }
+            return "inconclusive";
+          }
+
+          const lines = [
+            "## Caracterización de limitaciones upstream de GoTrue (`provider-limitations` · R-01)",
+            "",
+            `- **Supabase CLI fijado:** \`3.6.0\``,
+            `- **Imagen GoTrue detectada:** \`${gotrueImage}\``,
+            `- **Resultado del paso \`provider-limitations\`:** \`${outcome}\``,
+          ];
+
+          let classification = "Fallo de infraestructura o ejecución";
+          let interpretation =
+            "No se generó un reporte JSON válido de Vitest. Revisar el log del paso `Run provider-limitations characterization` para diagnosticar el error de infraestructura o ejecución.";
+
+          if (fs.existsSync(reportPath)) {
+            let report = null;
+            try {
+              report = JSON.parse(fs.readFileSync(reportPath, "utf8"));
+            } catch {
+              report = null;
+            }
+
+            if (report && typeof report === "object") {
+              const total = Number(report.numTotalTests ?? 0);
+              const passed = Number(report.numPassedTests ?? 0);
+              const failed = Number(report.numFailedTests ?? 0);
+              const pending = Number(report.numPendingTests ?? 0);
+              const suites = Array.isArray(report.testResults) ? report.testResults : [];
+              const assertions = suites.flatMap((suite) =>
+                Array.isArray(suite.assertionResults) ? suite.assertionResults : [],
+              );
+              const hasSuiteLevelCrash = suites.some(
+                (suite) =>
+                  suite.status === "failed" &&
+                  (!Array.isArray(suite.assertionResults) ||
+                    suite.assertionResults.length === 0),
+              );
+
+              let knownCount = 0;
+              let infraCount = 0;
+              let inconclusiveCount = 0;
+              const rows = [];
+
+              for (const item of assertions) {
+                const safeTitle = String(item.title || "sin título").replace(/\|/g, "\\|");
+                const safeStatus = String(item.status || "unknown");
+                const durationMs =
+                  typeof item.duration === "number" ? Math.round(item.duration) : "—";
+                let category = safeStatus === "passed" ? "passed" : "inconclusive";
+                if (safeStatus === "failed") {
+                  category = classifyFailure(item.failureMessages);
+                  if (category === "known_limitation") knownCount += 1;
+                  else if (category === "infra_or_execution_error") infraCount += 1;
+                  else inconclusiveCount += 1;
+                }
+                rows.push(`| ${safeTitle} | \`${safeStatus}\` | \`${category}\` | ${durationMs} |`);
+              }
+
+              if (total === 0 || hasSuiteLevelCrash || infraCount > 0) {
+                classification = "Fallo de infraestructura o ejecución";
+                interpretation =
+                  "Se detectaron errores de infraestructura, timeout, red o inicialización durante la corrida. Este resultado no permite confirmar ni descartar limitaciones de atomicidad de GoTrue; revisar el log del paso anterior.";
+              } else if (
+                outcome === "success" &&
+                failed === 0 &&
+                pending === 0 &&
+                passed === total
+              ) {
+                classification = "Caracterización satisfactoria";
+                interpretation =
+                  "Todas las pruebas de caracterización aprobaron contra esta imagen de GoTrue. Evaluar formalmente si corresponde reabrir o cerrar `R-01`.";
+              } else if (
+                failed > 0 &&
+                knownCount === failed &&
+                inconclusiveCount === 0 &&
+                pending === 0
+              ) {
+                classification = "Limitación conocida confirmada";
+                interpretation =
+                  "Se confirmaron las firmas de fallo conocidas de atomicidad upstream en GoTrue (`R-01`) bajo llamadas directas fuera del coordinador de Turnos Bahía. Los resultados fallidos permanecen visibles sin bloquear `.github/workflows/ci.yml`.";
+              } else {
+                classification = "Resultado inconcluso";
+                interpretation =
+                  "La evidencia del reporte no alcanza para confirmar una limitación conocida de atomicidad ni una caracterización satisfactoria (fallo no clasificado, prueba omitida o estado mixto). Revisar el log del paso anterior antes de extraer conclusiones.";
+              }
+
+              lines.push(
+                `- **Clasificación:** **${classification}**`,
+                "",
+                "| Total | Aprobadas | Fallidas | Omitidas |",
+                "| :---: | :---: | :---: | :---: |",
+                `| ${total} | ${passed} | ${failed} | ${pending} |`,
+                "",
+              );
+
+              if (rows.length > 0) {
+                lines.push(
+                  "| Escenario de caracterización | Estado | Categoría | Duración (ms) |",
+                  "| :--- | :---: | :---: | :---: |",
+                  ...rows,
+                  "",
+                );
+              }
+            } else {
+              lines.push(`- **Clasificación:** **${classification}**`, "");
+            }
+          } else {
+            lines.push(`- **Clasificación:** **${classification}**`, "");
+          }
+
+          lines.push(`> **Interpretación:** ${interpretation}`);
+
+          if (summaryPath) {
+            fs.appendFileSync(summaryPath, `${lines.join("\n")}\n`, "utf8");
+          }
+          fs.rmSync(reportPath, { force: true });
+          EOF
+
+      - name: Stop Supabase local stack
+        if: always()
+        run: supabase stop --no-backup

@@ -277,4 +277,34 @@ describe("logger estructurado y redacción integral de PII/secretos (HIGH-03)", 
     expect(serialized).not.toContain("secret123");
     expect(serialized).not.toContain("TB-9A8B-7C6D");
   });
+
+  it("redacta secretos TOTP, códigos QR data:image/svg+xml y URIs otpauth:// (Fase 2.2)", () => {
+    const lines: string[] = [];
+    const logger = createLogger({ write: (line) => lines.push(line) });
+
+    const fakeTotpSecret = "JBSWY3DPEHPK3PXPSECRET";
+    const fakeOtpAuthUri = `otpauth://totp/Turnos%20Bahia:admin@bahia.test?secret=${fakeTotpSecret}&issuer=Turnos%20Bahia`;
+    const fakeQrSvg =
+      "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjwvc3ZnPg==";
+
+    logger.warn("mfa.debug_attempt", {
+      totp: fakeTotpSecret,
+      qr_code: fakeQrSvg,
+      qrCode: fakeQrSvg,
+      otpauthUri: fakeOtpAuthUri,
+      nested: {
+        message: `Enroll URI ${fakeOtpAuthUri} QR ${fakeQrSvg}`,
+      },
+      err: new Error(`MFA fail: ${fakeOtpAuthUri} | ${fakeQrSvg}`),
+      factorId: "factor-safe-id-1",
+    });
+
+    expect(lines).toHaveLength(1);
+    const line = lines[0]!;
+    expect(line).not.toContain(fakeTotpSecret);
+    expect(line).not.toContain("otpauth://");
+    expect(line).not.toContain("data:image/svg+xml");
+    expect(line).not.toContain("PHN2Zy");
+    expect(line).toContain("factor-safe-id-1");
+  });
 });

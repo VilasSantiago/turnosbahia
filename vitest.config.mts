@@ -26,9 +26,46 @@ export default defineConfig({
       {
         resolve: sharedResolve,
         test: {
-          name: "integration",
+          name: "integration-app",
           environment: "node",
-          include: ["tests/integration/**/*.test.ts"],
+          include: [
+            "tests/integration/db-foundation.test.ts",
+            "tests/integration/profiles-and-rate-limit.test.ts",
+            "tests/integration/recovery-authorizations.test.ts",
+            "tests/integration/proxy-session-refresh.test.ts",
+            "tests/integration/admin-mfa-and-audit.test.ts",
+            "tests/integration/mfa-app-concurrency.test.ts",
+          ],
+          fileParallelism: false,
+          testTimeout: 15_000,
+        },
+      },
+      {
+        resolve: sharedResolve,
+        test: {
+          name: "provider-guarantees",
+          environment: "node",
+          include: ["tests/integration/provider-gotrue-guarantees.test.ts"],
+          fileParallelism: false,
+          testTimeout: 15_000,
+        },
+      },
+      {
+        resolve: sharedResolve,
+        test: {
+          name: "provider-limitations",
+          environment: "node",
+          include: ["tests/integration/provider-gotrue-limitations.test.ts"],
+          fileParallelism: false,
+          testTimeout: 15_000,
+        },
+      },
+      {
+        resolve: sharedResolve,
+        test: {
+          name: "fault-recovery",
+          environment: "node",
+          include: ["tests/integration/mfa-fault-recovery.test.ts"],
           fileParallelism: false,
           testTimeout: 15_000,
         },

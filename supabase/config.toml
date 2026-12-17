@@ -38,6 +38,8 @@ additional_redirect_urls = [
 ]
 jwt_expiry = 3600
 enable_signup = true
+minimum_password_length = 10
+password_requirements = "letters_digits"
 
 [auth.email]
 enabled = true
@@ -45,6 +47,13 @@ double_confirm_changes = true
 enable_confirmations = true
 secure_password_change = false
 max_frequency = "1s"
+
+[auth.mfa]
+max_enrolled_factors = 2
+
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
 
 [storage]
 enabled = false

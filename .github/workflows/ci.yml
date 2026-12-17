@@ -6,13 +6,16 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   verify:
-    name: Typecheck, Lint, Unit, Supabase Integration & Standalone E2E
+    name: Typecheck, Lint, Unit, Supabase Integration, Recovery & Standalone E2E
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -39,14 +42,43 @@ jobs:
         run: npm run test:unit
 
       - name: Setup Supabase CLI
-        uses: supabase/setup-cli@v1
+        uses: supabase/setup-cli@v3
         with:
-          version: latest
+          version: "3.6.0"
 
-      - name: Start Supabase local stack (PostgreSQL 17 + Auth + Mailpit)
-        run: supabase start --exclude realtime,storage-api,imgproxy,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+      - name: Start Supabase local stack (PostgreSQL 17 + Auth + Mailpit, fixed diagnostics only)
+        run: |
+          LOG_FILE="$(mktemp)"
+          trap 'rm -f "$LOG_FILE"' EXIT
+          set +e
+          supabase start --exclude realtime,storage-api,imgproxy,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor >"$LOG_FILE" 2>&1
+          START_EXIT=$?
+          set -e
+          if [ "$START_EXIT" -ne 0 ]; then
+            DIAG="$(node -e '
+              const fs = require("node:fs");
+              const raw = fs.readFileSync(process.argv[1], "utf8");
+              const checks = [
+                [/cannot connect to the docker daemon|is the docker daemon running|docker\.sock|docker.*not running/i, "Docker daemon unavailable or unreachable."],
+                [/port.*already (?:in use|allocated)|address already in use/i, "Required local port is already in use."],
+                [/not healthy|unhealthy|health ?check|failed to inspect container health|container.*exited/i, "One or more local Supabase containers failed health checks."],
+                [/pull access denied|failed to resolve|no such host|dial tcp|i\/o timeout|context deadline exceeded/i, "Container image pull or network failure during startup."],
+                [/no space left on device|out of memory|cannot allocate memory/i, "Insufficient disk space or memory on runner."],
+                [/config\.toml|failed to parse|invalid config/i, "Invalid local Supabase configuration."],
+              ];
+              const matched = checks.filter(([re]) => re.test(raw)).map(([, msg]) => msg);
+              process.stdout.write(
+                matched.length > 0
+                  ? matched.join(" ")
+                  : "Unclassified supabase start failure (raw process output suppressed to prevent credential exposure).",
+              );
+            ' "$LOG_FILE")"
+            echo "supabase start failed (exit=$START_EXIT): $DIAG" >&2
+            exit "$START_EXIT"
+          fi
+          echo "Supabase local stack started (raw output suppressed to prevent credential exposure)."
 
-      - name: Bootstrap separated DB roles (zero password echo, scoped credentials)
+      - name: Bootstrap separated DB roles and isolated ephemeral secrets (Integration vs E2E)
         id: bootstrap
         env:
           SUPABASE_ADMIN_DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
@@ -55,12 +87,24 @@ jobs:
           APP_PWD="$(openssl rand -hex 24)"
           MIGRATOR_URL="postgresql://turnosbahia_migrator:${MIGRATOR_PWD}@127.0.0.1:54322/postgres"
           APP_URL_DB="postgresql://turnosbahia_app:${APP_PWD}@127.0.0.1:54322/postgres"
-          ENCRYPTION_KEY_VAL="$(openssl rand -hex 32)"
-          DNI_PEPPER_VAL="$(openssl rand -hex 32)"
-          OTP_PEPPER_VAL="$(openssl rand -hex 32)"
-          CREDIT_PEPPER_VAL="$(openssl rand -hex 32)"
-          PORTAL_SECRET_VAL="$(openssl rand -hex 32)"
-          CRON_SECRET_VAL="$(openssl rand -hex 32)"
+
+          # Secretos efímeros exclusivos de las suites de integración y recuperación
+          INT_ENCRYPTION_KEY="$(openssl rand -hex 32)"
+          INT_DNI_PEPPER="$(openssl rand -hex 32)"
+          INT_OTP_PEPPER="$(openssl rand -hex 32)"
+          INT_CREDIT_PEPPER="$(openssl rand -hex 32)"
+          INT_PORTAL_SECRET="$(openssl rand -hex 32)"
+          INT_CRON_SECRET="$(openssl rand -hex 32)"
+
+          # Secretos efímeros independientes para Playwright E2E (especialmente PORTAL_SESSION_SECRET,
+          # que deriva las claves HMAC de private.rate_limit_buckets, evitando colisiones entre capas)
+          E2E_ENCRYPTION_KEY="$(openssl rand -hex 32)"
+          E2E_DNI_PEPPER="$(openssl rand -hex 32)"
+          E2E_OTP_PEPPER="$(openssl rand -hex 32)"
+          E2E_CREDIT_PEPPER="$(openssl rand -hex 32)"
+          E2E_PORTAL_SECRET="$(openssl rand -hex 32)"
+          E2E_CRON_SECRET="$(openssl rand -hex 32)"
+
           SUPA_STATUS_JSON="$(supabase status -o json)"
           SUPA_API_URL="$(node -e 'const raw = process.argv[1]; const s = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1)); console.log(s.API_URL || "http://127.0.0.1:54321");' "$SUPA_STATUS_JSON")"
           SUPA_PUB_KEY="$(node -e 'const raw = process.argv[1]; const s = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1)); console.log(s.PUBLISHABLE_KEY || s.ANON_KEY || "");' "$SUPA_STATUS_JSON")"
@@ -69,12 +113,19 @@ jobs:
           echo "::add-mask::$APP_PWD"
           echo "::add-mask::$MIGRATOR_URL"
           echo "::add-mask::$APP_URL_DB"
-          echo "::add-mask::$ENCRYPTION_KEY_VAL"
-          echo "::add-mask::$DNI_PEPPER_VAL"
-          echo "::add-mask::$OTP_PEPPER_VAL"
-          echo "::add-mask::$CREDIT_PEPPER_VAL"
-          echo "::add-mask::$PORTAL_SECRET_VAL"
-          echo "::add-mask::$CRON_SECRET_VAL"
+          echo "::add-mask::$SUPA_PUB_KEY"
+          echo "::add-mask::$INT_ENCRYPTION_KEY"
+          echo "::add-mask::$INT_DNI_PEPPER"
+          echo "::add-mask::$INT_OTP_PEPPER"
+          echo "::add-mask::$INT_CREDIT_PEPPER"
+          echo "::add-mask::$INT_PORTAL_SECRET"
+          echo "::add-mask::$INT_CRON_SECRET"
+          echo "::add-mask::$E2E_ENCRYPTION_KEY"
+          echo "::add-mask::$E2E_DNI_PEPPER"
+          echo "::add-mask::$E2E_OTP_PEPPER"
+          echo "::add-mask::$E2E_CREDIT_PEPPER"
+          echo "::add-mask::$E2E_PORTAL_SECRET"
+          echo "::add-mask::$E2E_CRON_SECRET"
 
           psql -q "$SUPABASE_ADMIN_DB_URL" \
             -v migrator_password="$MIGRATOR_PWD" \
@@ -82,17 +133,23 @@ jobs:
             -f supabase/bootstrap/00-roles.sql
 
           # MEDIUM-03: DATABASE_MIGRATION_URL NO se exporta a GITHUB_ENV; solo se pasa
-          # como output enmascarado a los dos pasos que la requieren (migrate e integration).
+          # como output enmascarado a los pasos específicos que la requieren.
           echo "migration_url=$MIGRATOR_URL" >> "$GITHUB_OUTPUT"
           echo "app_db_url=$APP_URL_DB" >> "$GITHUB_OUTPUT"
           echo "supabase_url=$SUPA_API_URL" >> "$GITHUB_OUTPUT"
           echo "supabase_publishable_key=$SUPA_PUB_KEY" >> "$GITHUB_OUTPUT"
-          echo "encryption_key=$ENCRYPTION_KEY_VAL" >> "$GITHUB_OUTPUT"
-          echo "dni_pepper=$DNI_PEPPER_VAL" >> "$GITHUB_OUTPUT"
-          echo "otp_pepper=$OTP_PEPPER_VAL" >> "$GITHUB_OUTPUT"
-          echo "credit_pepper=$CREDIT_PEPPER_VAL" >> "$GITHUB_OUTPUT"
-          echo "portal_secret=$PORTAL_SECRET_VAL" >> "$GITHUB_OUTPUT"
-          echo "cron_secret=$CRON_SECRET_VAL" >> "$GITHUB_OUTPUT"
+          echo "integration_encryption_key=$INT_ENCRYPTION_KEY" >> "$GITHUB_OUTPUT"
+          echo "integration_dni_pepper=$INT_DNI_PEPPER" >> "$GITHUB_OUTPUT"
+          echo "integration_otp_pepper=$INT_OTP_PEPPER" >> "$GITHUB_OUTPUT"
+          echo "integration_credit_pepper=$INT_CREDIT_PEPPER" >> "$GITHUB_OUTPUT"
+          echo "integration_portal_secret=$INT_PORTAL_SECRET" >> "$GITHUB_OUTPUT"
+          echo "integration_cron_secret=$INT_CRON_SECRET" >> "$GITHUB_OUTPUT"
+          echo "e2e_encryption_key=$E2E_ENCRYPTION_KEY" >> "$GITHUB_OUTPUT"
+          echo "e2e_dni_pepper=$E2E_DNI_PEPPER" >> "$GITHUB_OUTPUT"
+          echo "e2e_otp_pepper=$E2E_OTP_PEPPER" >> "$GITHUB_OUTPUT"
+          echo "e2e_credit_pepper=$E2E_CREDIT_PEPPER" >> "$GITHUB_OUTPUT"
+          echo "e2e_portal_secret=$E2E_PORTAL_SECRET" >> "$GITHUB_OUTPUT"
+          echo "e2e_cron_secret=$E2E_CRON_SECRET" >> "$GITHUB_OUTPUT"
 
       - name: Run Drizzle SQL migrations and ADR-014 FK bootstrap (idempotent)
         env:
@@ -104,22 +161,59 @@ jobs:
           psql -q "$SUPABASE_ADMIN_DB_URL" -f supabase/bootstrap/01-profiles-auth-fk.sql
           psql -q "$SUPABASE_ADMIN_DB_URL" -f supabase/bootstrap/01-profiles-auth-fk.sql
 
-      - name: Integration tests against real Supabase PostgreSQL and Auth
+      - name: Integration tests — Application, DB, RLS & MFA Coordinator
         env:
           NODE_ENV: test
           APP_URL: http://127.0.0.1:3100
           DATABASE_MIGRATION_URL: ${{ steps.bootstrap.outputs.migration_url }}
+          SUPABASE_ADMIN_DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
           DATABASE_URL: ${{ steps.bootstrap.outputs.app_db_url }}
           NEXT_PUBLIC_SUPABASE_URL: ${{ steps.bootstrap.outputs.supabase_url }}
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ steps.bootstrap.outputs.supabase_publishable_key }}
-          ENCRYPTION_KEY: ${{ steps.bootstrap.outputs.encryption_key }}
+          ENCRYPTION_KEY: ${{ steps.bootstrap.outputs.integration_encryption_key }}
           ENCRYPTION_KEY_VERSION: "1"
-          DNI_PEPPER: ${{ steps.bootstrap.outputs.dni_pepper }}
-          OTP_PEPPER: ${{ steps.bootstrap.outputs.otp_pepper }}
-          CREDIT_PEPPER: ${{ steps.bootstrap.outputs.credit_pepper }}
-          PORTAL_SESSION_SECRET: ${{ steps.bootstrap.outputs.portal_secret }}
-          CRON_SECRET: ${{ steps.bootstrap.outputs.cron_secret }}
-        run: npm run test:integration
+          DNI_PEPPER: ${{ steps.bootstrap.outputs.integration_dni_pepper }}
+          OTP_PEPPER: ${{ steps.bootstrap.outputs.integration_otp_pepper }}
+          CREDIT_PEPPER: ${{ steps.bootstrap.outputs.integration_credit_pepper }}
+          PORTAL_SESSION_SECRET: ${{ steps.bootstrap.outputs.integration_portal_secret }}
+          CRON_SECRET: ${{ steps.bootstrap.outputs.integration_cron_secret }}
+        run: npm run test:integration:app
+
+      - name: Integration tests — Documented Supabase Auth Guarantees
+        env:
+          NODE_ENV: test
+          APP_URL: http://127.0.0.1:3100
+          DATABASE_MIGRATION_URL: ${{ steps.bootstrap.outputs.migration_url }}
+          SUPABASE_ADMIN_DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+          DATABASE_URL: ${{ steps.bootstrap.outputs.app_db_url }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ steps.bootstrap.outputs.supabase_url }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ steps.bootstrap.outputs.supabase_publishable_key }}
+          ENCRYPTION_KEY: ${{ steps.bootstrap.outputs.integration_encryption_key }}
+          ENCRYPTION_KEY_VERSION: "1"
+          DNI_PEPPER: ${{ steps.bootstrap.outputs.integration_dni_pepper }}
+          OTP_PEPPER: ${{ steps.bootstrap.outputs.integration_otp_pepper }}
+          CREDIT_PEPPER: ${{ steps.bootstrap.outputs.integration_credit_pepper }}
+          PORTAL_SESSION_SECRET: ${{ steps.bootstrap.outputs.integration_portal_secret }}
+          CRON_SECRET: ${{ steps.bootstrap.outputs.integration_cron_secret }}
+        run: npm run test:provider:guarantees
+
+      - name: Integration tests — MFA Fault Recovery & CLI Resolution
+        env:
+          NODE_ENV: test
+          APP_URL: http://127.0.0.1:3100
+          DATABASE_MIGRATION_URL: ${{ steps.bootstrap.outputs.migration_url }}
+          SUPABASE_ADMIN_DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+          DATABASE_URL: ${{ steps.bootstrap.outputs.app_db_url }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ steps.bootstrap.outputs.supabase_url }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ steps.bootstrap.outputs.supabase_publishable_key }}
+          ENCRYPTION_KEY: ${{ steps.bootstrap.outputs.integration_encryption_key }}
+          ENCRYPTION_KEY_VERSION: "1"
+          DNI_PEPPER: ${{ steps.bootstrap.outputs.integration_dni_pepper }}
+          OTP_PEPPER: ${{ steps.bootstrap.outputs.integration_otp_pepper }}
+          CREDIT_PEPPER: ${{ steps.bootstrap.outputs.integration_credit_pepper }}
+          PORTAL_SESSION_SECRET: ${{ steps.bootstrap.outputs.integration_portal_secret }}
+          CRON_SECRET: ${{ steps.bootstrap.outputs.integration_cron_secret }}
+        run: npm run test:recovery
 
       - name: Build Next.js standalone bundle (without runtime or migrator credentials)
         env:
@@ -133,19 +227,24 @@ jobs:
       - name: Install Playwright Chromium and OS dependencies
         run: npx playwright install --with-deps chromium
 
-      - name: Verify standalone server (healthy 200, degraded 503, fail-fast, auth E2E) with Playwright
+      - name: Verify standalone server (healthy 200, degraded 503, fail-fast, auth & admin MFA E2E) with Playwright
         env:
           NODE_ENV: production
           DATABASE_URL: ${{ steps.bootstrap.outputs.app_db_url }}
+          # Aisladas del servidor web standalone por start-standalone-isolated.mjs (MEDIUM-04);
+          # usadas únicamente por el worker de prueba para promover al admin sintético E2E (HIGH-01).
+          DATABASE_MIGRATION_URL: ${{ steps.bootstrap.outputs.migration_url }}
+          SUPABASE_ADMIN_DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
           NEXT_PUBLIC_SUPABASE_URL: ${{ steps.bootstrap.outputs.supabase_url }}
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ steps.bootstrap.outputs.supabase_publishable_key }}
-          ENCRYPTION_KEY: ${{ steps.bootstrap.outputs.encryption_key }}
+          # Secretos efímeros aislados de las suites de integración (especialmente PORTAL_SESSION_SECRET)
+          ENCRYPTION_KEY: ${{ steps.bootstrap.outputs.e2e_encryption_key }}
           ENCRYPTION_KEY_VERSION: "1"
-          DNI_PEPPER: ${{ steps.bootstrap.outputs.dni_pepper }}
-          OTP_PEPPER: ${{ steps.bootstrap.outputs.otp_pepper }}
-          CREDIT_PEPPER: ${{ steps.bootstrap.outputs.credit_pepper }}
-          PORTAL_SESSION_SECRET: ${{ steps.bootstrap.outputs.portal_secret }}
-          CRON_SECRET: ${{ steps.bootstrap.outputs.cron_secret }}
+          DNI_PEPPER: ${{ steps.bootstrap.outputs.e2e_dni_pepper }}
+          OTP_PEPPER: ${{ steps.bootstrap.outputs.e2e_otp_pepper }}
+          CREDIT_PEPPER: ${{ steps.bootstrap.outputs.e2e_credit_pepper }}
+          PORTAL_SESSION_SECRET: ${{ steps.bootstrap.outputs.e2e_portal_secret }}
+          CRON_SECRET: ${{ steps.bootstrap.outputs.e2e_cron_secret }}
         run: npm run test:e2e
 
       - name: Stop Supabase local stack

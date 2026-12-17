@@ -5,9 +5,16 @@ import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+export type TransactionActorAal = "aal1" | "aal2";
+
 export interface ActorTransactionContext {
   userId: string;
   jwtRole?: "authenticated";
+  /**
+   * Nivel AAL verificado en servidor (nunca derivado de input del cliente).
+   * Por defecto `"aal1"` (fail-secure).
+   */
+  aal?: TransactionActorAal;
 }
 
 export interface PortalTransactionContext {
@@ -35,6 +42,10 @@ export async function runWithActorContext<
   }
 
   const jwtRole = context.jwtRole ?? "authenticated";
+  const aal: TransactionActorAal = context.aal ?? "aal1";
+  if (aal !== "aal1" && aal !== "aal2") {
+    throw new Error("aal inválido para contexto transaccional");
+  }
 
   return db.transaction(async (tx) => {
     await tx.execute(sql`SET LOCAL statement_timeout = '5s'`);
@@ -44,6 +55,7 @@ export async function runWithActorContext<
     await tx.execute(
       sql`SELECT set_config('request.jwt.claim.role', ${jwtRole}, true)`,
     );
+    await tx.execute(sql`SELECT set_config('app.actor_aal', ${aal}, true)`);
     await tx.execute(
       sql`SELECT set_config('app.portal_identity_id', '', true)`,
     );
@@ -81,6 +93,7 @@ export async function runWithPortalContext<
     await tx.execute(
       sql`SELECT set_config('request.jwt.claim.role', '', true)`,
     );
+    await tx.execute(sql`SELECT set_config('app.actor_aal', '', true)`);
     await tx.execute(
       sql`SELECT set_config('app.portal_identity_id', ${identityStr}, true)`,
     );

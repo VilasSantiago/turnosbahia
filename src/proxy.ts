@@ -7,7 +7,8 @@ import {
 } from "@/modules/identity/schemas";
 import { createSupabaseProxyClient } from "@/modules/identity/supabase-server";
 
-const PRIVATE_ROUTE_PREFIXES = ["/cuenta"] as const;
+const PRIVATE_ROUTE_PREFIXES = ["/cuenta", "/admin", "/mfa"] as const;
+const PRIVATE_API_ROUTE_PREFIXES = ["/api/admin"] as const;
 const AUTH_ROUTE_PREFIXES = [
   "/login",
   "/registro",
@@ -35,10 +36,11 @@ function hasSupabaseAuthCookie(request: NextRequest): boolean {
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const isPrivateRoute = matchesPrefix(pathname, PRIVATE_ROUTE_PREFIXES);
+  const isPrivateApiRoute = matchesPrefix(pathname, PRIVATE_API_ROUTE_PREFIXES);
   const isAuthRoute = matchesPrefix(pathname, AUTH_ROUTE_PREFIXES);
   const hasAuthCookie = hasSupabaseAuthCookie(request);
 
-  if (!isPrivateRoute && !isAuthRoute && !hasAuthCookie) {
+  if (!isPrivateRoute && !isPrivateApiRoute && !isAuthRoute && !hasAuthCookie) {
     return NextResponse.next();
   }
 
@@ -78,7 +80,14 @@ export async function proxy(request: NextRequest) {
   }
 
   const response = getResponse();
-  if (isPrivateRoute || isAuthRoute || hasAuthCookie || Boolean(user) || didWriteAuthCookies()) {
+  if (
+    isPrivateRoute ||
+    isPrivateApiRoute ||
+    isAuthRoute ||
+    hasAuthCookie ||
+    Boolean(user) ||
+    didWriteAuthCookies()
+  ) {
     applyAuthNoCacheHeaders(response.headers);
   }
   return response;

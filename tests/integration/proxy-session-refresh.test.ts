@@ -139,7 +139,7 @@ describe("MEDIUM-03 — Expiración y renovación real de sesiones mediante src/
     );
 
     const email = `int-proxy-${randomUUID()}@turnosbahia.test`;
-    const password = `ClaveSegura!${randomUUID().slice(0, 8)}`;
+    const password = `ClaveSegura9!${randomUUID().slice(0, 8)}`;
     const beforeMs = Date.now();
     const { error: signUpErr } = await supabase.auth.signUp({
       email,

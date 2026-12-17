@@ -215,6 +215,128 @@ export async function verifyCurrentPasswordCredential(
   return true;
 }
 
+export type DiscardUnverifiedFactorResult =
+  | { readonly ok: true }
+  | {
+      readonly ok: false;
+      readonly reason:
+        | "INVALID_PASSWORD"
+        | "EPHEMERAL_SESSION_INVALID"
+        | "FACTOR_ALREADY_VERIFIED"
+        | "UNENROLL_FAILED";
+      readonly providerCode?: string;
+    };
+
+/**
+ * Reautentica con contraseña actual en un cliente efímero **estrictamente `AAL1`**
+ * y descarta únicamente el `factorId` pendiente explícitamente indicado (HIGH-01 / MEDIUM-02).
+ *
+ * Verifica explícitamente antes de invocar `mfa.unenroll()` que la sesión efímera
+ * pertenece al `expectedUserId` y mantiene `aal === "aal1"`. En `gotrue:v2.199.0`,
+ * una sesión `AAL1` puede eliminar un factor `unverified`, mientras que GoTrue rechaza
+ * con código específico `insufficient_aal` la eliminación de un factor `verified`.
+ * La sesión efímera `AAL1` se revoca siempre en `finally`.
+ */
+export async function discardUnverifiedTotpFactorViaAal1(params: {
+  expectedUserId: string;
+  email: string;
+  currentPassword: string;
+  factorId: string;
+}): Promise<DiscardUnverifiedFactorResult> {
+  const env = getRuntimeEnv();
+  const ephemeralClient = createClient(
+    env.NEXT_PUBLIC_SUPABASE_URL,
+    env.SUPABASE_PUBLIC_KEY,
+    {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+        detectSessionInUrl: false,
+      },
+    },
+  );
+
+  const { data, error } = await ephemeralClient.auth.signInWithPassword({
+    email: params.email,
+    password: params.currentPassword,
+  });
+
+  if (error || !data.user || !data.session) {
+    return { ok: false, reason: "INVALID_PASSWORD" };
+  }
+
+  try {
+    // MEDIUM-02: verificar identidad exacta y nivel AAL1 de la sesión efímera antes de unenroll
+    if (data.user.id !== params.expectedUserId) {
+      logger.warn("mfa.aal1_discard_user_mismatch");
+      return { ok: false, reason: "EPHEMERAL_SESSION_INVALID" };
+    }
+
+    const { data: claimsData, error: claimsError } =
+      await ephemeralClient.auth.getClaims();
+    const claims = claimsData?.claims;
+    if (
+      claimsError ||
+      !claims ||
+      claims.sub !== params.expectedUserId ||
+      claims.aal !== "aal1"
+    ) {
+      logger.warn("mfa.aal1_discard_ephemeral_claims_invalid", {
+        hasClaimsError: Boolean(claimsError),
+        subMatch: claims?.sub === params.expectedUserId,
+        aalIsAal1: claims?.aal === "aal1",
+      });
+      return { ok: false, reason: "EPHEMERAL_SESSION_INVALID" };
+    }
+
+    const { error: unenrollError } = await ephemeralClient.auth.mfa.unenroll({
+      factorId: params.factorId,
+    });
+
+    if (unenrollError) {
+      const providerCode =
+        typeof (unenrollError as { code?: unknown }).code === "string"
+          ? (unenrollError as { code: string }).code
+          : undefined;
+      logger.warn(
+        "mfa.aal1_discard_pending_failed",
+        toSafeErrorMetadata(unenrollError),
+      );
+      // MEDIUM-02: usar únicamente el código específico del proveedor (`insufficient_aal`);
+      // no clasificar cualquier HTTP 422 genérico como FACTOR_ALREADY_VERIFIED.
+      if (providerCode === "insufficient_aal") {
+        return { ok: false, reason: "FACTOR_ALREADY_VERIFIED" };
+      }
+      return { ok: false, reason: "UNENROLL_FAILED", providerCode };
+    }
+
+    return { ok: true };
+  } catch (err) {
+    logger.warn(
+      "mfa.aal1_discard_pending_unexpected_error",
+      toSafeErrorMetadata(err),
+    );
+    return { ok: false, reason: "UNENROLL_FAILED" };
+  } finally {
+    try {
+      const { error: signOutError } = await ephemeralClient.auth.signOut({
+        scope: "local",
+      });
+      if (signOutError) {
+        logger.warn(
+          "mfa.aal1_discard_ephemeral_signout_failed",
+          toSafeErrorMetadata(signOutError),
+        );
+      }
+    } catch (signOutErr) {
+      logger.warn(
+        "mfa.aal1_discard_ephemeral_signout_error",
+        toSafeErrorMetadata(signOutErr),
+      );
+    }
+  }
+}
+
 /**
  * Revoca exclusivamente una sesión recién emitida (por ejemplo tras un fallo
  * posterior al exchange en `/api/auth/callback`) mediante un cliente efímero sin

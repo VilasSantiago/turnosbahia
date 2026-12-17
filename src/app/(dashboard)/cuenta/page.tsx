@@ -1,4 +1,10 @@
-import { CalendarCheck2, LogOut, ShieldCheck, UserRound } from "lucide-react";
+import {
+  CalendarCheck2,
+  LogOut,
+  ShieldAlert,
+  ShieldCheck,
+  UserRound,
+} from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
@@ -20,8 +26,20 @@ const ROLE_LABELS: Record<string, string> = {
   platform_admin: "Administrador de plataforma",
 };
 
-export default async function AccountPage() {
+export default async function AccountPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string }>;
+}) {
+  const params = await searchParams;
   const actor = await requireAuthenticatedActor("/cuenta");
+  const showMfaInconsistentBanner =
+    params.error === "mfa_inconsistent" ||
+    (actor.platformRole === "platform_admin" && actor.mfaState === "inconsistent");
+  const showMfaUnavailableBanner =
+    !showMfaInconsistentBanner &&
+    (params.error === "mfa_unavailable" ||
+      (actor.platformRole === "platform_admin" && actor.mfaState === "unknown"));
 
   return (
     <div className="min-h-screen bg-background">
@@ -69,6 +87,60 @@ export default async function AccountPage() {
               {ROLE_LABELS[actor.platformRole] ?? "Usuario"}
             </span>
           </p>
+
+          {showMfaInconsistentBanner ? (
+            <div
+              role="alert"
+              aria-live="polite"
+              className="mt-4 rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+            >
+              Detectamos una inconsistencia persistente en la verificación en dos
+              pasos de tu cuenta administrativa. Por seguridad, el panel admin y
+              los cambios de MFA permanecen bloqueados hasta resolución
+              administrativa fuera de banda (docs/SECURITY.md).
+            </div>
+          ) : null}
+
+          {showMfaUnavailableBanner ? (
+            <div
+              role="alert"
+              aria-live="polite"
+              className="mt-4 rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+            >
+              No pudimos verificar el estado de tu segundo factor en este
+              momento. Por seguridad, el acceso al panel de administración y los
+              cambios de MFA permanecen bloqueados hasta restablecer la
+              verificación.
+            </div>
+          ) : null}
+
+          {actor.platformRole === "platform_admin" ? (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary/30 bg-secondary px-4 py-3">
+              <div className="flex items-start gap-2.5 text-sm">
+                <ShieldAlert
+                  className="mt-0.5 h-4 w-4 shrink-0 text-primary"
+                  aria-hidden="true"
+                />
+                <p className="text-foreground">
+                  {actor.mfaState === "inconsistent"
+                    ? "Estado MFA bloqueado por inconsistencia (requiere resolución administrativa)."
+                    : actor.mfaState === "unknown"
+                      ? "Estado de verificación en dos pasos temporalmente no disponible."
+                      : actor.aal === "aal2"
+                        ? "Tenés sesión administrativa verificada (AAL2)."
+                        : actor.mfaState === "confirmed_enrolled"
+                          ? "Verificá tu código TOTP (AAL2) para ingresar al panel de administración."
+                          : "Configurá tu autenticador TOTP obligatorio para habilitar el panel de administración."}
+                </p>
+              </div>
+              <Link
+                href="/admin"
+                className="inline-flex h-9 items-center rounded-md bg-primary px-3.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                Ir al panel admin
+              </Link>
+            </div>
+          ) : null}
         </section>
 
         <div className="grid gap-10 lg:grid-cols-2">

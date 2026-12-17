@@ -16,6 +16,7 @@ import {
   extractSafeFullNameFromMetadata,
   registerSchema,
   sanitizeRedirectPath,
+  startMfaEnrollmentSchema,
   updateProfileSchema,
   validateCsrfOrigin,
 } from "@/modules/identity/schemas";
@@ -299,5 +300,42 @@ describe("Fase 2.1 — Esquemas de identidad, redirecciones seguras, CSRF y cook
     const localCookie = buildHardenedCookieOptions({ httpOnly: false }, false);
     expect(localCookie.httpOnly).toBe(true);
     expect(localCookie.secure).toBe(false);
+  });
+
+  it("HIGH-03: startMfaEnrollmentSchema exige conjuntamente discardPendingOperationId y discardPendingFactorId", () => {
+    const opId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    const factorId = "f1111111-1111-4111-8111-111111111111";
+
+    // Ninguno presente -> válido
+    expect(
+      startMfaEnrollmentSchema.safeParse({
+        currentPassword: "AdminPassword123!",
+      }).success,
+    ).toBe(true);
+
+    // Ambos presentes -> válido
+    expect(
+      startMfaEnrollmentSchema.safeParse({
+        currentPassword: "AdminPassword123!",
+        discardPendingOperationId: opId,
+        discardPendingFactorId: factorId,
+      }).success,
+    ).toBe(true);
+
+    // Solo factorId sin operationId -> rechazado
+    expect(
+      startMfaEnrollmentSchema.safeParse({
+        currentPassword: "AdminPassword123!",
+        discardPendingFactorId: factorId,
+      }).success,
+    ).toBe(false);
+
+    // Solo operationId sin factorId -> rechazado
+    expect(
+      startMfaEnrollmentSchema.safeParse({
+        currentPassword: "AdminPassword123!",
+        discardPendingOperationId: opId,
+      }).success,
+    ).toBe(false);
   });
 });

@@ -2,7 +2,7 @@
 
 Plataforma web comercial **SaaS B2B2C + Marketplace local** para la gestión y reserva online de turnos de servicios, con lanzamiento inicial en **Bahía Blanca, Argentina** y arquitectura geográficamente agnóstica preparada para expansión.
 
-> **Estado actual:** **Fase 1 cerrada** (commit `821bba4`). **Fase 2.1 (Identidad y autenticación con Supabase Auth)** implementada y validada (`98/98` pruebas en verde), pendiente de verificación final de `MEDIUM-06` y autorización de commit. **Fase 2.2 (MFA TOTP Admin + RBAC centralizado)** en análisis. Ver [docs/STATUS.md](docs/STATUS.md).
+> **Estado actual:** **Fase 1 (`821bba4`), Fase 2.1 (`05bdbcd`) y Fase 2.2 cerradas.** **Fase 2.3** (multi-tenant, establecimientos, categorías, planes y moderación) autorizada en curso bajo Protocolo Autónomo V2. Ver [docs/STATUS.md](docs/STATUS.md).
 
 ---
 
@@ -84,7 +84,7 @@ supabase start --exclude realtime,storage-api,imgproxy,postgrest,postgres-meta,s
   printf 'DATABASE_MIGRATION_URL=postgresql://turnosbahia_migrator:%s@127.0.0.1:54322/postgres\n' "$MIGRATOR_PWD" > .env.migration.local
 )
 
-# 3. Aplicar migraciones Drizzle idempotentes (0000..0002: esquemas, profiles, rate limiting y recovery_authorizations)
+# 3. Aplicar migraciones Drizzle idempotentes (0000..0004: esquemas, profiles, rate limiting, recovery, audit_logs y coordinación MFA)
 #    y bootstrap ADR-014 (FK física profiles.id -> auth.users.id en local)
 (set -a; source .env.migration.local; set +a; npm run db:migrate)
 psql -q "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f supabase/bootstrap/01-profiles-auth-fk.sql
@@ -104,18 +104,21 @@ supabase stop && colima stop
 | `npm run lint` | ESLint 10 + reglas de frontera de módulos (`no-restricted-imports`). |
 | `npm run test:unit` | Pruebas unitarias Vitest (`tests/unit/`). |
 | `npm run db:migrate` | Migraciones Drizzle idempotentes (requiere `DATABASE_MIGRATION_URL` en subshell). |
-| `npm run test:integration` | Pruebas obligatorias de integración contra PostgreSQL real (`tests/integration/`). |
-| `npm test` | Suite completa de Vitest (unit + integración). |
+| `npm run test:integration:app` | Integración de aplicación, BD, RLS y concurrencia del coordinador MFA (`ADR-017`). |
+| `npm run test:provider:guarantees` | Garantías documentadas de Supabase Auth (`gotrue:v2.199.0`). |
+| `npm run test:recovery` | Recuperación ante fallos, fencing tokens, cuarentena y resolución CLI. |
+| `npm run test:provider:limitations` | Caracterización manual de limitaciones upstream de GoTrue (`R-01`; workflow separado). |
 | `npm run build` | Build portable `standalone` sin credenciales productivas. |
 | `npm run test:e2e` | Playwright Chromium desktop y mobile sobre `.next/standalone/server.js` con lanzador aislado. |
 | `npm audit --omit=dev` | Auditoría de dependencias de producción (ver inventario y alertas de dev en [docs/STATUS.md](docs/STATUS.md)). |
+
+Procedimientos administrativos CLI aislados del runtime web (requieren subshell controlada con `DATABASE_MIGRATION_URL` / `SUPABASE_ADMIN_DB_URL` según [docs/SECURITY.md](docs/SECURITY.md) §2.2): `src/db/promote-admin.ts` (promoción por UUID confirmado) y `src/db/resolve-mfa-operation.ts` (cuarentena y resolución auditada de operaciones MFA).
 
 ---
 
 ## Metodología de desarrollo
 
-El proyecto utiliza colaboración multi-agente bajo autoridad final del desarrollador humano:
-- **Antigravity (Gemini):** planificación, arquitectura, documentación e implementación iterativa.
-- **Codex (GPT):** auditoría independiente, seguridad (`differential-review`, `insecure-defaults`), testing y control de regresiones.
-
-Consultar [AGENTS.md](AGENTS.md) antes de iniciar cualquier tarea.
+El proyecto opera bajo el **Protocolo de Desarrollo Autónomo V2** definido en [AGENTS.md](AGENTS.md), con autoridad final del desarrollador humano:
+- **Antigravity (Gemini):** ejecución autónoma de extremo a extremo dentro de cada fase autorizada (análisis, implementación, pruebas, corrección y documentación).
+- **Codex (GPT):** auditoría independiente al cierre de fase sobre arquitectura, seguridad (`differential-review`, `insecure-defaults`), concurrencia y pruebas; comunica hallazgos accionables mediante `docs/REVIEW.md` cuando corresponda.
+- **Handoff:** coordinado a través del repositorio en [docs/STATUS.md](docs/STATUS.md).

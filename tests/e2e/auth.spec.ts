@@ -69,7 +69,7 @@ test.describe("Fase 2.1 — Registro, confirmación, perfil y cookies HttpOnly (
   }) => {
     const uid = crypto.randomBytes(6).toString("hex");
     const email = `e2e-user-${uid}@turnosbahia.test`;
-    const password = `ClaveSegura!${uid}`;
+    const password = `ClaveSegura9!${uid}`;
     const initialName = "Lucía Fernández";
     const updatedName = "Lucía F. Bahía";
     const updatedPhone = "+54 291 455-7788";
@@ -85,7 +85,7 @@ test.describe("Fase 2.1 — Registro, confirmación, perfil y cookies HttpOnly (
     await page.getByLabel("Nombre y apellido").fill(initialName);
     await page.getByLabel("Correo electrónico").fill(email);
     await page.getByLabel("Contraseña", { exact: true }).fill(password);
-    await page.getByLabel("Confirmar contraseña").fill(password);
+    await page.getByLabel("Confirmar contraseña", { exact: true }).fill(password);
     await page.getByRole("button", { name: "Crear cuenta" }).click();
 
     await expect(page.getByRole("status")).toContainText(
@@ -94,8 +94,8 @@ test.describe("Fase 2.1 — Registro, confirmación, perfil y cookies HttpOnly (
 
     // 2. Confirmación obligatoria (MEDIUM-02): no puede iniciar sesión antes de confirmar el correo
     await page.goto("/login", { waitUntil: "networkidle" });
-    await page.getByLabel("Correo electrónico").fill(email);
-    await page.getByLabel("Contraseña").fill(password);
+    await page.getByLabel("Correo electrónico", { exact: true }).fill(email);
+    await page.getByLabel("Contraseña", { exact: true }).fill(password);
     await page.getByRole("button", { name: "Iniciar sesión" }).click();
     await expect(page.locator("main").getByRole("alert")).toContainText(
       "Correo o contraseña incorrectos",
@@ -164,9 +164,9 @@ test.describe("Fase 2.1 — Registro, confirmación, perfil y cookies HttpOnly (
     );
 
     // 7. HIGH-02: cambio voluntario rechaza contraseña actual incorrecta
-    await page.getByLabel("Contraseña actual").fill("ClaveIncorrecta999");
-    await page.getByLabel("Nueva contraseña", { exact: true }).fill(`NuevaClave!${uid}`);
-    await page.getByLabel("Confirmar nueva contraseña").fill(`NuevaClave!${uid}`);
+    await page.getByLabel("Contraseña actual", { exact: true }).fill("ClaveIncorrecta999");
+    await page.getByLabel("Nueva contraseña", { exact: true }).fill(`NuevaClave9!${uid}`);
+    await page.getByLabel("Confirmar nueva contraseña", { exact: true }).fill(`NuevaClave9!${uid}`);
     await page.getByRole("button", { name: "Cambiar contraseña" }).click();
     await expect(
       page.getByText("La contraseña actual no es correcta.").first(),

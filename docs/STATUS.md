@@ -2,9 +2,9 @@
 
 Documento vivo de seguimiento de etapa actual, tareas completadas, auditorías, dependencias, riesgos y coordinación entre **Antigravity (Gemini)** y **Codex (GPT)**.
 
-- **Última actualización:** 2026-12-16
-- **Etapa actual:** **Fase 2.1 (Identidad y autenticación con Supabase Auth) cerrada y aprobada** tras auditoría independiente de Codex (commit local autorizado). **Fase 2.2 (MFA TOTP Admin + RBAC centralizado)** aprobada para implementación controlada.
-- **Estado de Git:** Commit local consolidado de Fase 2.1 sobre `main` (sin push ni despliegues).
+- **Última actualización:** 2026-12-17
+- **Etapa actual:** **Fase 2.2 (MFA TOTP Admin + RBAC centralizado + Coordinación MFA + CI por capas + Protocolo V2) cerrada y aprobada** tras dictamen favorable de Codex (`docs/REVIEW.md`) y aprobación humana. **Fase 2.3** autorizada e iniciada bajo Protocolo Autónomo V2.
+- **Estado de Git:** Commit local consolidado de Fase 2.2 sobre `main` (sin push ni despliegues).
 
 ---
 
@@ -20,7 +20,8 @@ Documento vivo de seguimiento de etapa actual, tareas completadas, auditorías, 
 | 2026-12-15 | Fase 1.1: Instalación auditada de `vercel-react-best-practices` (76 archivos verificados contra commit SHA `18e8440f...`) y propuesta de dependencias. | Antigravity / Codex | [.agents/SKILLS.md](../.agents/SKILLS.md), [AGENTS.md](../AGENTS.md) |
 | 2026-12-16 | **Cierre y commit de Fase 1 (`821bba4`):** Scaffolding Next.js 16 standalone, TypeScript strict, Tailwind/shadcn, Drizzle, Vitest, Playwright, CI, Supabase local (PG 17 + Auth), utilidades core y cierre completo de auditorías (`HIGH-01..03`, `MEDIUM-01..06`, `LOW-01`). | Antigravity / Codex | Commit local `821bba4` (137 archivos) |
 | 2026-12-16 | **Fase 2.1 — Dependencias y `ADR-014` local:** Instalación auditada de `@supabase/supabase-js@2.120.1` y `@supabase/ssr@0.12.7` (`--ignore-scripts`, 0 lifecycle scripts) y prueba empírica aprobada de `ADR-014` Opción A en PostgreSQL 17.12 local (`01-profiles-auth-fk.sql`). | Antigravity / Codex | [package.json](../package.json), [01-profiles-auth-fk.sql](../supabase/bootstrap/01-profiles-auth-fk.sql), [docs/DECISIONS.md](DECISIONS.md) |
-| 2026-12-16 | **Fase 2.1 — Implementación y remediación completa:** Registro, confirmación obligatoria (Mailpit local/CI), login, logout resiliente, renovación de sesión en `src/proxy.ts`, recuperación con consumo atómico irreversible (`0002_recovery_authorizations.sql`), cambio voluntario con reautenticación, perfil personal bajo `FORCE RLS` (`0001_profiles_and_rate_limits.sql`), rate limiting atómico en PostgreSQL, proxy trust fail-fast y cierre de `HIGH-01..03`, `MEDIUM-01..06` y `LOW-01..02`. | Antigravity / Codex | `src/db/migrations/0001..0002`, `src/modules/identity/`, `src/proxy.ts`, `src/app/api/auth/`, `src/app/(public)/`, `src/app/(dashboard)/cuenta/`, `tests/`, `ADR-015`, `ADR-016` |
+| 2026-12-16 | **Fase 2.1 — Implementación y remediación completa (`05bdbcd`):** Registro, confirmación obligatoria (Mailpit local/CI), login, logout resiliente, renovación de sesión en `src/proxy.ts`, recuperación con consumo atómico irreversible (`0002_recovery_authorizations.sql`), cambio voluntario con reautenticación, perfil personal bajo `FORCE RLS` (`0001_profiles_and_rate_limits.sql`), rate limiting atómico en PostgreSQL, proxy trust fail-fast y cierre de `HIGH-01..03`, `MEDIUM-01..06` y `LOW-01..02`. | Antigravity / Codex | Commit local `05bdbcd` (57 archivos) |
+| 2026-12-17 | **Fase 2.2 — MFA TOTP administrativo, RBAC, auditoría, coordinación MFA, CI por capas y Protocolo V2:** MFA TOTP obligatorio (`AAL2`, principal + respaldo), RBAC *deny-by-default* con separación de contextos y elegibilidad comercial, `public.audit_logs` append-only (`0003`), coordinación MFA en PostgreSQL (`0004`, `ADR-017`), procedimientos CLI fuera de banda (`promote-admin.ts`, `resolve-mfa-operation.ts`), protección `TotpChallengeForm`, precisión `MEDIUM-04`, separación de workflows CI (`ci.yml` + `provider-limitations.yml`, `MEDIUM-06`/`LOW-05`) y Protocolo Autónomo V2 en `AGENTS.md`. | Antigravity / Codex | `src/db/migrations/0003..0004`, `src/modules/identity/`, `src/app/(admin)/`, `src/app/(public)/mfa/`, `.github/workflows/`, `AGENTS.md`, `ADR-017` |
 
 ---
 
@@ -32,9 +33,13 @@ Documento vivo de seguimiento de etapa actual, tareas completadas, auditorías, 
 3. **Códigos de crédito de seña:** Vigencia de **30 días corridos** y cobertura del **100% de la próxima seña** en el mismo establecimiento incluso ante aumentos de precio (con aceptación explícita en UI por profesional y cliente).
 4. **Notificaciones:** Exclusivamente por email vía **Resend**; sin WhatsApp API paga por el momento. Mailpit habilitado solo en local y CI para pruebas de Auth.
 5. **Fase 2.1 (`ADR-014` local, `ADR-015`, `ADR-016`):** FK física `profiles.id → auth.users(id)` en PostgreSQL 17 local/CI con restauración exacta de `pg_auth_members`, autorizaciones de recuperación de consumo atómico irreversible antes de `updateUser()` (`private.recovery_authorizations`) y rate limiting en PostgreSQL con frontera explícita de proxies (`TRUSTED_PROXY_MODE`).
+6. **Fase 2.2 (`ADR-017` y Protocolo V2):** MFA TOTP obligatorio `AAL2` con respaldo (sin eliminación autónoma en UI), RBAC centralizado *deny-by-default*, `public.audit_logs` append-only (`0003`), coordinación persistente `private.mfa_operations` (`0004`), separación de workflows CI (`ci.yml` bloqueante + `provider-limitations.yml` manual) y adopción permanente del **Protocolo de Desarrollo Autónomo V2** en [AGENTS.md](../AGENTS.md). Se permite continuar el desarrollo local del MVP manteniendo **`R-01` abierto como riesgo conocido** hasta decisión definitiva previa al despliegue comercial.
 
 ### Pendientes antes de fases posteriores / producción
-- **Validación de `ADR-014` en Supabase Cloud (pendiente antes de despliegue productivo):** La Opción A está verificada empíricamente solo en PostgreSQL 17.12 local/CI; **no se afirma compatibilidad con Supabase Cloud sin prueba directa previa a producción** (ver [docs/DECISIONS.md](DECISIONS.md)).
+- **Riesgo conocido `R-01` (abierto, decisión definitiva antes de despliegue comercial):** `gotrue:v2.199.0` no es atómico ante llamadas directas fuera de Turnos Bahía (`provider-gotrue-limitations.test.ts`). Mitigado dentro de la aplicación por `ADR-017`/`0004`, cookies `HttpOnly` server-only y CSP; monitoreado manualmente vía `.github/workflows/provider-limitations.yml`.
+- **Validación remota de GitHub Actions:** pendiente de primer push/ejecución remota autorizada sobre runners `ubuntu-latest`.
+- **Validación en Supabase Cloud (pendiente antes de despliegue productivo):** verificar `ADR-014`, migraciones `0003`–`0004` y replicar `supabase/config.toml` (`max_enrolled_factors = 2`, política de contraseñas) en Supabase Cloud; **no se afirma compatibilidad Cloud sin prueba directa previa a producción** (ver [docs/DECISIONS.md](DECISIONS.md)).
+- **Inventario histórico de factores verificados:** diferido por decisión explícita (detección de sustitución externa 1-a-1 entre operaciones cerradas).
 - **`P1` (antes de Fase 4):** Ratificación de criterio de cómputo de cupo mensual (ver [docs/PRODUCT.md](PRODUCT.md) §3.1).
 - **`P2` (antes de cambios de plan en Fase 2.3+):** Ratificación de política de downgrade de planes y agendas activas.
 - **`P3` + revisión jurídica (antes de Fase 5B):** Ratificación comercial y dictamen legal sobre créditos y cancelaciones con seña.
@@ -51,7 +56,8 @@ Documento vivo de seguimiento de etapa actual, tareas completadas, auditorías, 
 | **Fase 1.2 → Cierre (2026-12-16)** | Infraestructura base, roles, migrador, fail-fast, logger y standalone | Cerrados `HIGH-01..03`, `MEDIUM-01..06`, `LOW-01`. Suite cierre Fase 1: `56/56` verde. Commit local `821bba4`. | **Fase 1 cerrada** |
 | **Fase 2.1 — Auditoría 1 (2026-12-16)** | Implementación inicial Fase 2.1, `ADR-014` local y `package-lock.json` | `ADR-014` aprobado para PG local (Cloud pendiente). Detectados `HIGH-01` (consumo atómico en servidor de recuperación), `HIGH-02` (errores `signOut`), `HIGH-03` (redirecciones normalizadas y regex stateful), `MEDIUM-01..04`, `LOW-01..02` y justificación de lockfile. | Remediación controlada |
 | **Fase 2.1 — Auditoría 2 (2026-12-16)** | Remediaciones sin cambio de esquema + propuesta de esquema `HIGH-01` | Aprobación del esquema simplificado `0002_recovery_authorizations.sql` (6 columnas, sin lease/reactivación, consumo irreversible antes de `updateUser()`). Observaciones pendientes: `MEDIUM-01` (`direct`), `MEDIUM-02` (cookies locales en logout), `MEDIUM-05` (cleanup en excepciones de callback), `LOW-02` (duplicación `DATABASE_URL` en README). | Aprobado con ajustes |
-| **Fase 2.1 — Auditoría 3 y cierre `MEDIUM-06` (2026-12-16)** | `HIGH-01` + `0002`, `MEDIUM-01/02/05`, `LOW-02` y corrección puntual `MEDIUM-06` | Todos los `HIGH` resueltos y `0002` aprobada técnicamente. Corregido `MEDIUM-06` en `callback/route.ts` (preservar sesiones preexistentes ante enlaces inválidos y revocar solo sesiones nuevas vía cliente efímero). Suite final verificada: **98/98 pruebas en verde (`67` unit, `17` integración PG 17/GoTrue/Mailpit, `14` E2E desktop + mobile), `0` omitidas, `0` warnings**. | **Dictamen favorable — Fase 2.1 cerrada y aprobada** |
+| **Fase 2.1 — Auditoría 3 y cierre `MEDIUM-06` (2026-12-16)** | `HIGH-01` + `0002`, `MEDIUM-01/02/05`, `LOW-02` y corrección puntual `MEDIUM-06` | Todos los `HIGH` resueltos y `0002` aprobada técnicamente. Corregido `MEDIUM-06` en `callback/route.ts` (preservar sesiones preexistentes ante enlaces inválidos y revocar solo sesiones nuevas vía cliente efímero). Suite final verificada: **98/98 pruebas en verde (`67` unit, `17` integración PG 17/GoTrue/Mailpit, `14` E2E desktop + mobile), `0` omitidas, `0` warnings**. Commit local `05bdbcd`. | **Dictamen favorable — Fase 2.1 cerrada y aprobada** |
+| **Fase 2.2 — Auditorías Etapa A/B/C, remediación, CI y cierre (2026-12-17)** | MFA TOTP admin, RBAC, `audit_logs` (`0003`), coordinador MFA (`0004`/`ADR-017`), `MEDIUM-04`/`MEDIUM-05`, workflows CI (`MEDIUM-06`/`LOW-05`) y Protocolo V2 | Implementación funcional, `0003`–`0004`, `MEDIUM-04`, `MEDIUM-05` (`3/3` móvil + `18/18` E2E; `160/160` secuencia bloqueante local), `LOW-05` y `MEDIUM-06` (diagnósticos estáticos predefinidos, `18/18` simulaciones Codex sin fugas) verificados en [docs/REVIEW.md](REVIEW.md). | **Dictamen favorable — Fase 2.2 cerrada y aprobada** |
 
 ---
 
@@ -106,7 +112,7 @@ Instaladas con `npm ci --ignore-scripts` (versiones exactas en [package.json](..
 | H-01 | [Seguridad §3](SECURITY.md) | Pendiente (Fase 5A): probar historiales separados y recuperación. |
 | H-02 | [Base de datos §6](DATABASE.md) | **Validado en Fase 1 y Fase 2.1** (`public.profiles` con `FORCE RLS`, `GRANT UPDATE` por columna, trigger anti-autoescalamiento y tablas `private.*` sin acceso directo). Continuar sobre tablas multi-tenant en Fase 2.3+. |
 | H-03 | Base de datos §3.6 | Pendiente (Fase 2.3+): rechazar relaciones cruzadas en migraciones. |
-| H-04 | Seguridad §2 | Pendiente (Fase 2.2/2.3+): RBAC centralizado en 2.2 y aislamiento entre agendas en 2.3+. |
+| H-04 | Seguridad §2 | **RBAC centralizado y `validateActorContext` validados en Fase 2.2**; aislamiento entre agendas profesionales pendiente en Fase 2.3+. |
 | H-05 | [Arquitectura §§7–8](ARCHITECTURE.md) | Pendiente (previo a avisos reales): validar programador antes de operar correo real. |
 | H-06 | Base de datos §4.2 | Pendiente (Fase 3/4): probar carreras entre modificaciones y reservas (`btree_gist` validado en Fase 1). |
 | H-07 | Arquitectura §5.1 | Pendiente (Fase 5B): probar dos créditos y reversión completa. |
@@ -118,30 +124,34 @@ Instaladas con `npm ci --ignore-scripts` (versiones exactas en [package.json](..
 | M-02 | Producto §3.1 | Pendiente (previo a cambios de plan en Fase 2.3+): ratificar P2. |
 | M-03 | Arquitectura §5.4 | Pendiente (Fase 4): probar transiciones válidas y denegadas. |
 | M-04 | Producto §3.1 | Pendiente (previo a Fase 5B): ratificar P3. |
-| M-05 | Base de datos §3.6 | **Validado en Fase 2.1 para `profiles`, `rate_limit_buckets` y `recovery_authorizations`**; continuar en tablas de negocio en Fase 2.3–4. |
+| M-05 | Base de datos §3.6 | **Validado en Fases 2.1 y 2.2 para `profiles`, `rate_limit_buckets`, `recovery_authorizations`, `audit_logs` y `mfa_operations`**; continuar en tablas de negocio en Fase 2.3–4. |
 | M-06 | Arquitectura §7 | Pendiente (Fase 2.4/4): simular caída del procesador y cuota agotada. |
 | M-07 | Arquitectura §9 | Pendiente (previo a producción): verificar precios, margen y consumo real. |
 | M-08 | Seguridad §5.1 | Pendiente (previo a datos reales): aprobar plazos de retención. |
-| M-09 | Seguridad §2.1 | **Parcialmente cerrado en Fase 2.1** (confirmación obligatoria en Mailpit local/CI, renovación concurrente en `proxy.ts`, recuperación atómica irreversible y logout resiliente probados). **Pendiente:** MFA AAL2 en **Fase 2.2** y SMTP Resend previo a usuarios externos. |
+| M-09 | Seguridad §2.1–2.2 | **Cerrado en entorno local/CI (Fases 2.1 y 2.2):** confirmación obligatoria (Mailpit), renovación concurrente, recuperación atómica irreversible, logout resiliente, MFA TOTP obligatorio `AAL2` + respaldo y coordinación MFA (`0004`). **Pendiente:** SMTP Resend y validación Cloud previos a usuarios externos. |
 | L-01 | Base de datos §5 | Pendiente (Fase 2.3–4): revisar índices con planes de ejecución (`EXPLAIN`). |
 | L-02 | [Requisitos §3.13](REQUIREMENTS.md) | Pendiente (Fase 2.3/4): probar slugs reservados y duplicados. |
 | L-03 | [Decisiones](DECISIONS.md) | Pendiente (previo a producción): verificar límites de portabilidad y rendimiento (incluye validación Cloud de `ADR-014`). |
 
 ---
 
-## 7. Próximo paso
+## 7. Handoff técnico — Cierre de Fase 2.2 e inicio de Fase 2.3
 
-1. Ejecutar la implementación controlada de **Fase 2.2 (MFA TOTP obligatorio para `platform_admin`, RBAC centralizado *deny-by-default* y `public.audit_logs`)** incorporando todas las observaciones vinculantes de Codex (`HIGH-01..03`, `MEDIUM-01..03`).
-2. Entregar evidencia completa de pruebas TDD (unit, integración PG 17/GoTrue y Playwright desktop + mobile) para auditoría independiente de Codex antes del cierre de Fase 2.2.
+- **Fase cerrada:** `Fase 2.2` (MFA TOTP administrativo obligatorio, RBAC centralizado, auditoría append-only, coordinación MFA, CI por capas y Protocolo V2) — **CERRADA y APROBADA** (dictamen favorable en [docs/REVIEW.md](REVIEW.md) + aprobación humana; commit local consolidado sin push).
+- **Resumen verificado de Fase 2.2:**
+  - MFA TOTP obligatorio (`AAL2`, principal + respaldo, sin eliminación autónoma en UI), `TotpChallengeForm` protegido durante `isPending`, RBAC *deny-by-default*, `public.audit_logs` append-only (`0003`), coordinación persistente `private.mfa_operations` (`0004`, `ADR-017`), CLI aislados (`promote-admin.ts`, `resolve-mfa-operation.ts`), workflows separados (`ci.yml` bloqueante con secretos efímeros aislados + `provider-limitations.yml` manual con `LOW-05` y `MEDIUM-06` resueltos) y Protocolo V2 en [AGENTS.md](../AGENTS.md).
+  - Validación local final: **160/160** pruebas bloqueantes (`111` unit, `24` `test:integration:app`, `3` `test:provider:guarantees`, `4` `test:recovery`, `18` E2E desktop + mobile), `3/3` móvil repetido, sondas `MEDIUM-04`/`LOW-02` y verificación YAML/Bash/`MEDIUM-06` (`0` fugas, `0` temporales residuales).
+- **Pendientes arrastrados (no bloquean desarrollo local de Fase 2.3):** `R-01` abierto como riesgo conocido previo a despliegue comercial, validación remota de GitHub Actions, validación en Supabase Cloud (`ADR-014`, `0003`–`0004`, `supabase/config.toml`), inventario histórico de factores verificados diferido y 4 avisos moderados dev-only (`drizzle-kit`/`esbuild`).
+- **Siguiente fase autorizada:** **Fase 2.3** (en ejecución autónoma bajo Protocolo V2 hasta `READY_FOR_CODEX_REVIEW`).
 
 ---
 
-## 8. Handoff
+## 8. Historial de handoff
 
 | Fecha | Emisor → Receptor | Alcance | Estado |
 | :--- | :--- | :--- | :--- |
 | 2026-12-15 | Antigravity → Humano / Codex | Planificación original de Fase 0 | Revisada |
 | 2026-12-15 | Codex → Humano / Antigravity | Fase 0.1 sobre base Git `39ccbe9`. Correcciones documentales y criterios de aceptación. | Aprobada |
 | 2026-12-16 | Codex → Humano / Antigravity | Auditoría final de Fase 1. Dictamen técnico favorable; commit local `821bba4`. | Cerrada |
-| 2026-12-16 | Codex → Humano / Antigravity | Auditorías de Fase 2.1 (`HIGH-01..03`, `MEDIUM-01..05`, `LOW-01..02` resueltos; `0002` aprobada; ajuste puntual `MEDIUM-06`). | Cerrada salvo verificación final de `MEDIUM-06` |
-| 2026-12-16 | Codex → Humano / Antigravity | Auditoría final de Fase 2.1 (`MEDIUM-06` y documentación) + revisión de análisis de Fase 2.2 (`HIGH-01..03`, `MEDIUM-01..03`). | **Fase 2.1 aprobada; Fase 2.2 autorizada con condiciones** |
+| 2026-12-16 | Codex → Humano / Antigravity | Auditoría final de Fase 2.1 (`05bdbcd`) y análisis de Fase 2.2. | Fase 2.1 cerrada |
+| 2026-12-17 | Codex → Humano / Antigravity | Dictamen favorable de cierre local de Fase 2.2 (`MEDIUM-06` resuelto en `docs/REVIEW.md`, Protocolo V2 y `LOW-05` verificados). | **Fase 2.2 cerrada y aprobada; Fase 2.3 autorizada** |

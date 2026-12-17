@@ -15,7 +15,12 @@ const eslintConfig = [
   ...nextVitals,
   ...nextTs,
   {
-    files: ["src/app/**/*.{ts,tsx}", "src/components/**/*.{ts,tsx}"],
+    files: [
+      "src/app/**/*.{ts,tsx}",
+      "src/components/**/*.{ts,tsx}",
+      "src/modules/**/*.{ts,tsx}",
+      "src/proxy.ts",
+    ],
     rules: {
       "no-restricted-imports": [
         "error",
@@ -27,9 +32,13 @@ const eslintConfig = [
                 "**/env.migration",
                 "@/db/migrator",
                 "**/db/migrator",
+                "@/db/promote-admin",
+                "**/db/promote-admin",
+                "@/db/resolve-mfa-operation",
+                "**/db/resolve-mfa-operation",
               ],
               message:
-                "H-02: el runtime web tiene prohibido importar credenciales o clientes del migrador.",
+                "H-02 / HIGH-01: el runtime web tiene prohibido importar credenciales, migradores o utilidades administrativas CLI.",
             },
           ],
         },

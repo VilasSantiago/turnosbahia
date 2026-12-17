@@ -19,6 +19,9 @@ const SENSITIVE_KEY_SUBSTRINGS = [
   "phone",
   "telefono",
   "otp",
+  "totp",
+  "qrcode",
+  "otpauth",
   "password",
   "passwd",
   "pwd",
@@ -206,6 +209,9 @@ function redactStringInternal(
         /\b(postgres(?:ql)?|mysql|redis|amqps?|https?):\/\/[^\s"'`\\]+@[^\s"'`\\]+/gi,
         "$1://[REDACTED]",
       )
+      // URIs otpauth:// (secretos TOTP) y data URIs SVG de códigos QR MFA
+      .replace(/\botpauth:\/\/[^\s"'`\\]+/gi, "[REDACTED_OTPAUTH]")
+      .replace(/data:image\/svg\+xml[^"'`\s]*/gi, "[REDACTED_QR_DATA_URI]")
       // Cabeceras Bearer / Basic
       .replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi, "$1 [REDACTED]")
       // Tokens JWT (3 segmentos base64url iniciando con eyJ)

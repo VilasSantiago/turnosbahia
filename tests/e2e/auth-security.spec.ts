@@ -15,7 +15,7 @@ async function registerAndConfirmUser(
   await page.getByLabel("Nombre y apellido").fill(params.fullName);
   await page.getByLabel("Correo electrónico").fill(params.email);
   await page.getByLabel("Contraseña", { exact: true }).fill(params.password);
-  await page.getByLabel("Confirmar contraseña").fill(params.password);
+  await page.getByLabel("Confirmar contraseña", { exact: true }).fill(params.password);
   await page.getByRole("button", { name: "Crear cuenta" }).click();
   await expect(page.getByRole("status")).toContainText("enlace de confirmación");
 
@@ -36,8 +36,8 @@ test.describe("Fase 2.1 — Seguridad avanzada: recuperación (HIGH-02), PKCE cr
   }) => {
     const uid = crypto.randomBytes(6).toString("hex");
     const email = `e2e-rec-${uid}@turnosbahia.test`;
-    const oldPassword = `ClaveInicial!${uid}`;
-    const newPassword = `ClaveRecuperada!${uid}`;
+    const oldPassword = `ClaveInicial9!${uid}`;
+    const newPassword = `ClaveRecuperada9!${uid}`;
 
     // 1. Usuario inicia sesión en Navegador A (sesión previa activa)
     const { ctx: ctxA, page: pageA } = await registerAndConfirmUser(
@@ -100,7 +100,7 @@ test.describe("Fase 2.1 — Seguridad avanzada: recuperación (HIGH-02), PKCE cr
       await pageB
         .getByLabel("Contraseña", { exact: true })
         .fill(oldPassword);
-      await pageB.getByLabel("Confirmar contraseña").fill(oldPassword);
+      await pageB.getByLabel("Confirmar contraseña", { exact: true }).fill(oldPassword);
       await pageB.getByRole("button", { name: "Crear cuenta" }).click();
       await expect(pageB.getByRole("status")).toContainText(
         "enlace de confirmación",
@@ -172,7 +172,7 @@ test.describe("Fase 2.1 — Seguridad avanzada: recuperación (HIGH-02), PKCE cr
       await pageB
         .getByLabel("Nueva contraseña", { exact: true })
         .fill(newPassword);
-      await pageB.getByLabel("Confirmar nueva contraseña").fill(newPassword);
+      await pageB.getByLabel("Confirmar nueva contraseña", { exact: true }).fill(newPassword);
       await pageB
         .getByRole("button", { name: "Guardar nueva contraseña" })
         .click();
@@ -212,12 +212,12 @@ test.describe("Fase 2.1 — Seguridad avanzada: recuperación (HIGH-02), PKCE cr
 
       // 7. Contraseña vieja rechazada y nueva contraseña aceptada
       await pageB.goto("/login", { waitUntil: "networkidle" });
-      await pageB.getByLabel("Correo electrónico").fill(email);
-      await pageB.getByLabel("Contraseña").fill(oldPassword);
+      await pageB.getByLabel("Correo electrónico", { exact: true }).fill(email);
+      await pageB.getByLabel("Contraseña", { exact: true }).fill(oldPassword);
       await pageB.getByRole("button", { name: "Iniciar sesión" }).click();
       await expect(pageB.locator("main").getByRole("alert")).toBeVisible();
 
-      await pageB.getByLabel("Contraseña").fill(newPassword);
+      await pageB.getByLabel("Contraseña", { exact: true }).fill(newPassword);
       await pageB.getByRole("button", { name: "Iniciar sesión" }).click();
       await pageB.waitForURL("**/cuenta");
       await expect(pageB.getByLabel("Nombre y apellido")).toHaveValue(
@@ -236,10 +236,10 @@ test.describe("Fase 2.1 — Seguridad avanzada: recuperación (HIGH-02), PKCE cr
   }) => {
     const uid = crypto.randomBytes(6).toString("hex");
     const email1 = `e2e-iso1-${uid}@turnosbahia.test`;
-    const pass1 = `ClaveUno!${uid}`;
-    const newPass1 = `ClaveUnoNueva!${uid}`;
+    const pass1 = `ClaveUno9!${uid}`;
+    const newPass1 = `ClaveUnoNueva9!${uid}`;
     const email2 = `e2e-iso2-${uid}@turnosbahia.test`;
-    const pass2 = `ClaveDos!${uid}`;
+    const pass2 = `ClaveDos9!${uid}`;
 
     const { ctx: ctx1, page: page1 } = await registerAndConfirmUser(
       browser,
@@ -257,8 +257,8 @@ test.describe("Fase 2.1 — Seguridad avanzada: recuperación (HIGH-02), PKCE cr
     try {
       // Abrir segunda sesión simultánea de Usuario Uno en otro navegador
       await page1Other.goto("/login", { waitUntil: "networkidle" });
-      await page1Other.getByLabel("Correo electrónico").fill(email1);
-      await page1Other.getByLabel("Contraseña").fill(pass1);
+      await page1Other.getByLabel("Correo electrónico", { exact: true }).fill(email1);
+      await page1Other.getByLabel("Contraseña", { exact: true }).fill(pass1);
       await page1Other.getByRole("button", { name: "Iniciar sesión" }).click();
       await page1Other.waitForURL("**/cuenta");
 
@@ -290,11 +290,11 @@ test.describe("Fase 2.1 — Seguridad avanzada: recuperación (HIGH-02), PKCE cr
       await expect(page2.getByText(email1)).toHaveCount(0);
 
       // Cambio voluntario de contraseña en ctx1 -> mantiene ctx1 y revoca ctx1Other
-      await page1.getByLabel("Contraseña actual").fill(pass1);
+      await page1.getByLabel("Contraseña actual", { exact: true }).fill(pass1);
       await page1
         .getByLabel("Nueva contraseña", { exact: true })
         .fill(newPass1);
-      await page1.getByLabel("Confirmar nueva contraseña").fill(newPass1);
+      await page1.getByLabel("Confirmar nueva contraseña", { exact: true }).fill(newPass1);
       await page1.getByRole("button", { name: "Cambiar contraseña" }).click();
       await expect(page1.getByRole("status")).toContainText(
         "Contraseña actualizada",

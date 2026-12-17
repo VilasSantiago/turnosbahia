@@ -8,6 +8,7 @@ const mockExchangeCodeForSession = vi.fn();
 const mockVerifyOtp = vi.fn();
 const mockGetUser = vi.fn();
 const mockGetClaims = vi.fn();
+const mockListFactors = vi.fn();
 const mockConsumeRateLimit = vi.fn();
 const mockEnsureProfileForUser = vi.fn();
 const mockIssueRecoveryAuthorization = vi.fn();
@@ -110,6 +111,9 @@ vi.mock("@/modules/identity/supabase-server", async (importOriginal) => {
         updateUser: (...args: unknown[]) => mockUpdateUser(...args),
         getUser: (...args: unknown[]) => mockGetUser(...args),
         getClaims: (...args: unknown[]) => mockGetClaims(...args),
+        mfa: {
+          listFactors: (...args: unknown[]) => mockListFactors(...args),
+        },
       },
     }),
     createSupabaseRouteClient: () => ({
@@ -143,6 +147,7 @@ describe("HIGH-01, HIGH-02, MEDIUM-02 y MEDIUM-05 — Consumo atómico, fallos d
     mockVerifyOtp.mockReset();
     mockGetUser.mockReset();
     mockGetClaims.mockReset();
+    mockListFactors.mockReset();
     mockEnsureProfileForUser.mockReset();
     mockIssueRecoveryAuthorization.mockReset();
     mockConsumeRecoveryAuthorization.mockReset();
@@ -171,7 +176,11 @@ describe("HIGH-01, HIGH-02, MEDIUM-02 y MEDIUM-05 — Consumo atómico, fallos d
     mockConsumeRecoveryAuthorization.mockResolvedValue(true);
     mockRevokeEphemeralSession.mockResolvedValue(true);
     mockGetClaims.mockResolvedValue({
-      data: { claims: { sub: USER_ID, session_id: SESSION_ID } },
+      data: { claims: { sub: USER_ID, session_id: SESSION_ID, aal: "aal1" } },
+      error: null,
+    });
+    mockListFactors.mockResolvedValue({
+      data: { all: [], totp: [], phone: [] },
       error: null,
     });
   });
@@ -616,5 +625,90 @@ describe("HIGH-01, HIGH-02, MEDIUM-02 y MEDIUM-05 — Consumo atómico, fallos d
     expect(state.message).toContain("Actualizamos tu contraseña");
     expect(state.message).toContain("no pudimos cerrar");
     expect(mockSignOut).toHaveBeenCalledWith({ scope: "others" });
+  });
+
+  it("MEDIUM-01 / MEDIUM-02: completePasswordRecoveryAction y changePasswordAction exigen AAL2 si hay MFA activo y bloquean ante estado desconocido sin quemar recovery_authorizations", async () => {
+    const { changePasswordAction, completePasswordRecoveryAction } = await import(
+      "@/modules/identity/actions"
+    );
+
+    const verifiedFactor = {
+      id: "f1111111-1111-4111-8111-111111111111",
+      factor_type: "totp",
+      status: "verified",
+      friendly_name: "Principal",
+      created_at: "2026-01-01T00:00:00Z",
+    };
+
+    // 1. Recovery con MFA activo pero sesión AAL1 -> NO consume private.recovery_authorizations ni llama updateUser
+    mockGetVerifiedRecoveryContext.mockResolvedValueOnce({
+      valid: true,
+      user: { id: USER_ID },
+      sessionId: SESSION_ID,
+      tokenHash: TOKEN_HASH,
+    });
+    mockListFactors.mockResolvedValueOnce({
+      data: { all: [verifiedFactor], totp: [verifiedFactor], phone: [] },
+      error: null,
+    });
+    mockGetClaims.mockResolvedValueOnce({
+      data: { claims: { sub: USER_ID, session_id: SESSION_ID, aal: "aal1" } },
+      error: null,
+    });
+
+    const recFd = new FormData();
+    recFd.set("password", "NuevaClaveSegura123");
+    recFd.set("confirmPassword", "NuevaClaveSegura123");
+
+    const recBlocked = await completePasswordRecoveryAction(
+      { status: "idle" },
+      recFd,
+    );
+    expect(recBlocked.status).toBe("error");
+    expect(recBlocked.message).toContain("verificación en dos pasos activa");
+    expect(mockConsumeRecoveryAuthorization).not.toHaveBeenCalled();
+    expect(mockUpdateUser).not.toHaveBeenCalled();
+
+    // 2. Recovery ante error de listFactors() (estado MFA desconocido) -> NO consume autorización
+    mockGetVerifiedRecoveryContext.mockResolvedValueOnce({
+      valid: true,
+      user: { id: USER_ID },
+      sessionId: SESSION_ID,
+      tokenHash: TOKEN_HASH,
+    });
+    mockListFactors.mockResolvedValueOnce({
+      data: null,
+      error: new Error("gotrue timeout"),
+    });
+    const recUnknown = await completePasswordRecoveryAction(
+      { status: "idle" },
+      recFd,
+    );
+    expect(recUnknown.status).toBe("error");
+    expect(mockConsumeRecoveryAuthorization).not.toHaveBeenCalled();
+
+    // 3. changePasswordAction con MFA activo en AAL1 -> bloquea antes de updateUser
+    mockGetUser.mockResolvedValueOnce({
+      id: USER_ID,
+      email: "admin@bahia.test",
+    });
+    mockListFactors.mockResolvedValueOnce({
+      data: { all: [verifiedFactor], totp: [verifiedFactor], phone: [] },
+      error: null,
+    });
+    mockGetClaims.mockResolvedValueOnce({
+      data: { claims: { sub: USER_ID, session_id: SESSION_ID, aal: "aal1" } },
+      error: null,
+    });
+
+    const pwdFd = new FormData();
+    pwdFd.set("currentPassword", "ClaveActual123");
+    pwdFd.set("newPassword", "NuevaClaveSegura456");
+    pwdFd.set("confirmPassword", "NuevaClaveSegura456");
+
+    const pwdBlocked = await changePasswordAction({ status: "idle" }, pwdFd);
+    expect(pwdBlocked.status).toBe("error");
+    expect(pwdBlocked.message).toContain("AAL2");
+    expect(mockUpdateUser).not.toHaveBeenCalled();
   });
 });

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { CompleteRecoveryForm } from "@/components/auth/auth-forms";
 import { AuthShell } from "@/components/auth/auth-shell";
+import { RecoveryTotpChallengeForm } from "@/components/auth/mfa-forms";
 import { buttonVariants } from "@/components/ui/button";
 import { hasVerifiedRecoverySession } from "@/modules/identity/session";
 
@@ -12,16 +13,25 @@ export const metadata: Metadata = {
 };
 
 export default async function CompleteRecoveryPage() {
-  const { valid } = await hasVerifiedRecoverySession();
+  const recovery = await hasVerifiedRecoverySession();
+
+  const description = !recovery.valid
+    ? "Esta pantalla requiere acceder desde un enlace de recuperación vigente."
+    : recovery.mfaStateUnknown
+      ? "No pudimos verificar el estado de tu segundo factor en este momento."
+      : recovery.mfaChallengeRequired
+        ? "Confirmá primero tu código de 6 dígitos (AAL2) para habilitar el cambio de contraseña."
+        : "Elegí una contraseña nueva. Al guardarla cerraremos todas tus sesiones anteriores.";
+
+  const safeFactors = recovery.verifiedTotpFactors.map((f) => ({
+    id: f.id,
+    friendlyName: f.friendlyName,
+  }));
 
   return (
     <AuthShell
       title="Definir nueva contraseña"
-      description={
-        valid
-          ? "Elegí una contraseña nueva. Al guardarla cerraremos todas tus sesiones anteriores."
-          : "Esta pantalla requiere acceder desde un enlace de recuperación vigente."
-      }
+      description={description}
       footer={
         <p>
           <Link
@@ -33,9 +43,7 @@ export default async function CompleteRecoveryPage() {
         </p>
       }
     >
-      {valid ? (
-        <CompleteRecoveryForm />
-      ) : (
+      {!recovery.valid ? (
         <div className="space-y-4">
           <div
             role="alert"
@@ -59,6 +67,27 @@ export default async function CompleteRecoveryPage() {
             Solicitar enlace de recuperación
           </Link>
         </div>
+      ) : recovery.mfaStateUnknown ? (
+        <div className="space-y-4">
+          <div
+            role="alert"
+            aria-live="polite"
+            className="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+          >
+            No pudimos verificar el estado del segundo factor de tu cuenta. Tu
+            enlace no fue consumido; reintentá en unos segundos.
+          </div>
+          <Link
+            href="/recuperar/nueva-clave"
+            className={buttonVariants({ size: "lg", className: "w-full" })}
+          >
+            Reintentar
+          </Link>
+        </div>
+      ) : recovery.mfaChallengeRequired ? (
+        <RecoveryTotpChallengeForm factors={safeFactors} />
+      ) : (
+        <CompleteRecoveryForm />
       )}
     </AuthShell>
   );

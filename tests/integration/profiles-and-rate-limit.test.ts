@@ -60,7 +60,7 @@ describe("Fase 2.1 — Perfiles, ADR-014 FK, RLS (MEDIUM-01/03) y Rate Limiting 
       { auth: { persistSession: false, autoRefreshToken: false } },
     );
     const email = `${prefix}-${randomUUID()}@turnosbahia.test`;
-    const password = `ClaveSegura!${randomUUID().slice(0, 8)}`;
+    const password = `ClaveSegura9!${randomUUID().slice(0, 8)}`;
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
