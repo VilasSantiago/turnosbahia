@@ -1,5 +1,5 @@
 import "server-only";
-import { desc, sql } from "drizzle-orm";
+import { desc, sql, type SQLWrapper } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { runWithActorContext, type TransactionActorAal } from "@/db/context";
 import {
@@ -21,14 +21,21 @@ export interface AuditLogEntry {
   createdAt: Date;
 }
 
-export interface RecordAuditLogInput {
-  actorUserId: string | null;
-  actorAal?: TransactionActorAal;
+export interface RecordAuditLogPayload {
   action: string;
   targetType: string;
   targetId: string;
   metadata?: Record<string, unknown>;
   establishmentId?: bigint | null;
+}
+
+export interface RecordAuditLogInput extends RecordAuditLogPayload {
+  actorUserId: string | null;
+  actorAal?: TransactionActorAal;
+}
+
+export interface AuditTransactionExecutor {
+  execute: (query: SQLWrapper) => Promise<unknown>;
 }
 
 function mapAuditRow(row: AuditLogRow): AuditLogEntry {
@@ -46,13 +53,13 @@ function mapAuditRow(row: AuditLogRow): AuditLogEntry {
 }
 
 /**
- * Registra un evento de auditoría append-only mediante `private.record_audit_log(...)`.
- * - Saneado automático con `redactLogContext` (nunca persiste contraseñas, secretos TOTP, QR, tokens ni PII sensible).
- * - `actor_user_id` y `actor_role` son derivados en PostgreSQL desde el contexto transaccional verificado.
+ * Registra un evento de auditoría append-only reutilizando la transacción activa
+ * (mismo contexto verificado de actor y atomicidad con la mutación de negocio, 2.3-H01).
+ * Sanea automáticamente `metadata` con `redactSensitiveData`.
  */
-export async function recordAuditLog<TSchema extends Record<string, unknown>>(
-  db: PostgresJsDatabase<TSchema>,
-  input: RecordAuditLogInput,
+export async function recordAuditLogInTransaction(
+  tx: AuditTransactionExecutor,
+  input: RecordAuditLogPayload,
 ): Promise<bigint> {
   const safeMetadata = redactSensitiveData(input.metadata ?? {});
   const metadataJsonString = JSON.stringify(safeMetadata);
@@ -61,34 +68,7 @@ export async function recordAuditLog<TSchema extends Record<string, unknown>>(
       ? input.establishmentId.toString()
       : null;
 
-  if (input.actorUserId) {
-    return runWithActorContext(
-      db,
-      {
-        userId: input.actorUserId,
-        aal: input.actorAal ?? "aal1",
-      },
-      async (tx) => {
-        const rows = await tx.execute(sql`
-          SELECT private.record_audit_log(
-            ${input.action},
-            ${input.targetType},
-            ${input.targetId},
-            ${metadataJsonString}::text::jsonb,
-            ${establishmentIdParam}::bigint
-          ) AS id
-        `);
-        const row = rows[0] as { id: string | number | bigint } | undefined;
-        if (!row) {
-          throw new Error("No se obtuvo ID de private.record_audit_log");
-        }
-        return BigInt(row.id);
-      },
-    );
-  }
-
-  // Evento anónimo (actor_user_id = NULL -> actor_role derivado en BD como 'public_guest')
-  const rows = await db.execute(sql`
+  const rows = (await tx.execute(sql`
     SELECT private.record_audit_log(
       ${input.action},
       ${input.targetType},
@@ -96,12 +76,37 @@ export async function recordAuditLog<TSchema extends Record<string, unknown>>(
       ${metadataJsonString}::text::jsonb,
       ${establishmentIdParam}::bigint
     ) AS id
-  `);
-  const row = rows[0] as { id: string | number | bigint } | undefined;
+  `)) as Array<{ id: string | number | bigint }>;
+
+  const row = rows[0];
   if (!row) {
     throw new Error("No se obtuvo ID de private.record_audit_log");
   }
   return BigInt(row.id);
+}
+
+/**
+ * Registra un evento de auditoría append-only mediante `private.record_audit_log(...)`.
+ * - Saneado automático con `redactSensitiveData` (nunca persiste contraseñas, secretos TOTP, QR, tokens ni PII sensible).
+ * - `actor_user_id` y `actor_role` son derivados en PostgreSQL desde el contexto transaccional verificado.
+ */
+export async function recordAuditLog<TSchema extends Record<string, unknown>>(
+  db: PostgresJsDatabase<TSchema>,
+  input: RecordAuditLogInput,
+): Promise<bigint> {
+  if (input.actorUserId) {
+    return runWithActorContext(
+      db,
+      {
+        userId: input.actorUserId,
+        aal: input.actorAal ?? "aal1",
+      },
+      async (tx) => recordAuditLogInTransaction(tx, input),
+    );
+  }
+
+  // Evento anónimo (actor_user_id = NULL -> actor_role derivado en BD como 'public_guest')
+  return recordAuditLogInTransaction(db, input);
 }
 
 /**

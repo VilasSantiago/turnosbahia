@@ -84,7 +84,7 @@ supabase start --exclude realtime,storage-api,imgproxy,postgrest,postgres-meta,s
   printf 'DATABASE_MIGRATION_URL=postgresql://turnosbahia_migrator:%s@127.0.0.1:54322/postgres\n' "$MIGRATOR_PWD" > .env.migration.local
 )
 
-# 3. Aplicar migraciones Drizzle idempotentes (0000..0004: esquemas, profiles, rate limiting, recovery, audit_logs y coordinación MFA)
+# 3. Aplicar migraciones Drizzle idempotentes (0000..0007: esquemas, profiles, rate limiting, recovery, audit_logs, coordinación MFA y núcleo multi-tenant + RLS)
 #    y bootstrap ADR-014 (FK física profiles.id -> auth.users.id en local)
 (set -a; source .env.migration.local; set +a; npm run db:migrate)
 psql -q "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f supabase/bootstrap/01-profiles-auth-fk.sql

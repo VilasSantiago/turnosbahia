@@ -27,6 +27,48 @@ export type AuthIdentityVerifier = (
   userId: string,
 ) => Promise<VerifiedAuthIdentity>;
 
+export type PromoteAdminErrorCode =
+  | "INVALID_USER_ID"
+  | "IDENTITY_NOT_FOUND"
+  | "EMAIL_NOT_CONFIRMED"
+  | "IDENTITY_INACTIVE"
+  | "PROFILE_NOT_FOUND"
+  | "COMMERCIAL_MEMBERSHIP_CONFLICT";
+
+export class PromoteAdminError extends Error {
+  readonly code: PromoteAdminErrorCode;
+  readonly safeReason: string;
+
+  constructor(code: PromoteAdminErrorCode, safeReason: string) {
+    super(safeReason);
+    this.name = "PromoteAdminError";
+    this.code = code;
+    this.safeReason = safeReason;
+  }
+}
+
+export function formatPromoteAdminFailureContext(
+  err: unknown,
+): Record<string, unknown> {
+  const safe = toSafeErrorMetadata(err);
+  if (err instanceof PromoteAdminError) {
+    return {
+      ...safe,
+      errorCode: err.code,
+      reason: err.safeReason,
+    };
+  }
+  return safe;
+}
+
+function getPgErrorCode(err: unknown): string | undefined {
+  if (!err || typeof err !== "object") return undefined;
+  const rec = err as { code?: unknown; cause?: { code?: unknown } };
+  if (typeof rec.code === "string") return rec.code;
+  if (typeof rec.cause?.code === "string") return rec.cause.code;
+  return undefined;
+}
+
 export interface PromoteAdminResult {
   userId: string;
   previousRole: string;
@@ -95,21 +137,29 @@ export async function promoteUserToPlatformAdmin(params: {
   verifyIdentity: AuthIdentityVerifier;
 }): Promise<PromoteAdminResult> {
   if (!UUID_REGEX.test(params.userId)) {
-    throw new Error("El identificador de usuario debe ser un UUID válido.");
+    throw new PromoteAdminError(
+      "INVALID_USER_ID",
+      "El identificador de usuario debe ser un UUID válido.",
+    );
   }
 
   // 1. Verificar identidad confirmada contra fuente autorizada (fuera de TX migradora)
   const identity = await params.verifyIdentity(params.userId);
   if (!identity.exists) {
-    throw new Error("El UUID indicado no existe en la fuente de identidad autorizada.");
+    throw new PromoteAdminError(
+      "IDENTITY_NOT_FOUND",
+      "El UUID indicado no existe en la fuente de identidad autorizada.",
+    );
   }
   if (!identity.emailConfirmed) {
-    throw new Error(
+    throw new PromoteAdminError(
+      "EMAIL_NOT_CONFIRMED",
       "No se puede promover una cuenta cuyo correo electrónico aún no está confirmado.",
     );
   }
   if (!identity.isActive) {
-    throw new Error(
+    throw new PromoteAdminError(
+      "IDENTITY_INACTIVE",
       "No se puede promover una cuenta eliminada o suspendida en autenticación.",
     );
   }
@@ -132,7 +182,8 @@ export async function promoteUserToPlatformAdmin(params: {
       `;
 
       if (!existing) {
-        throw new Error(
+        throw new PromoteAdminError(
+          "PROFILE_NOT_FOUND",
           "El usuario no posee un perfil en public.profiles. Debe completar su confirmación de registro primero.",
         );
       }
@@ -147,12 +198,36 @@ export async function promoteUserToPlatformAdmin(params: {
         };
       }
 
-      await tx`
-        UPDATE public.profiles
-        SET platform_role = 'platform_admin',
-            updated_at = now()
-        WHERE id = ${params.userId}::uuid
+      // 2.3-H02: con el bloqueo FOR UPDATE sobre profiles activo, rechazar cuentas con membresía comercial
+      const memberships = await tx<{ role: string; is_active: boolean }[]>`
+        SELECT role, is_active
+        FROM public.establishment_members
+        WHERE user_id = ${params.userId}::uuid
       `;
+
+      if (memberships.length > 0) {
+        throw new PromoteAdminError(
+          "COMMERCIAL_MEMBERSHIP_CONFLICT",
+          "No se puede promover a platform_admin una cuenta con membresía comercial en establecimientos.",
+        );
+      }
+
+      try {
+        await tx`
+          UPDATE public.profiles
+          SET platform_role = 'platform_admin',
+              updated_at = now()
+          WHERE id = ${params.userId}::uuid
+        `;
+      } catch (err) {
+        if (getPgErrorCode(err) === "42501") {
+          throw new PromoteAdminError(
+            "COMMERCIAL_MEMBERSHIP_CONFLICT",
+            "No se puede promover a platform_admin una cuenta con membresía comercial en establecimientos.",
+          );
+        }
+        throw err;
+      }
 
       const [auditRow] = await tx<{ id: string }[]>`
         INSERT INTO public.audit_logs (
@@ -232,7 +307,7 @@ if (isDirectExecution) {
       auditLogId: result.auditLogId?.toString() ?? null,
     });
   })().catch((err) => {
-    logger.error("cli.admin_promote_failed", toSafeErrorMetadata(err));
+    logger.error("cli.admin_promote_failed", formatPromoteAdminFailureContext(err));
     process.exit(1);
   });
 }

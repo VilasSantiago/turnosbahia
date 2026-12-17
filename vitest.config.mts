@@ -35,6 +35,7 @@ export default defineConfig({
             "tests/integration/proxy-session-refresh.test.ts",
             "tests/integration/admin-mfa-and-audit.test.ts",
             "tests/integration/mfa-app-concurrency.test.ts",
+            "tests/integration/multitenant-rls-and-isolation.test.ts",
           ],
           fileParallelism: false,
           testTimeout: 15_000,
