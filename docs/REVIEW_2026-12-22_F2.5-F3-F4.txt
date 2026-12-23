@@ -1,0 +1,177 @@
+================================================================================
+TURNOS BAHIA — RESUMEN DE AUDITORIA INDEPENDIENTE
+================================================================================
+Fecha:           2026-12-22
+Alcance:         Fase 2.5 (remediaciones), Fase 3 (catalogo/agenda) y Fase 4 (directorio/reservas)
+Commit base:     d3f024b (Fase 2.4)
+Implementador:   Codex (GPT)
+Auditor:         Antigravity (Gemini)
+Informe formal:  docs/REVIEW.md
+Dictamen:        NO APROBADA PARA CIERRE (2 HIGH, 2 MEDIUM; 2 LOW opcionales)
+
+--------------------------------------------------------------------------------
+1. VERIFICACION DE REMEDIACIONES DE FASE 2.5 (AUDITORIA 2026-12-17)
+--------------------------------------------------------------------------------
+[RESUELTO] 2.5-H01 (HIGH)   - Selector ambiguo de alerta en tests/e2e/admin-mfa.spec.ts:121.
+                              Paso en desktop-chromium y mobile-chromium.
+[RESUELTO] 2.5-M01 (MEDIUM) - app.worker_scope = 'plan_reductions_cron' + timeout 5s
+                              en 0012_management_guards.sql y src/db/context.ts.
+[RESUELTO] 2.5-M02 (MEDIUM) - Cierre futuro permitido/exigido cuando current_period_end
+                              vencio en 0012_management_guards.sql y UI admin.
+[RESUELTO] 2.5-M03 (MEDIUM) - lock_registration_category ignora UPDATE sin cambio de category_id.
+[RESUELTO] 2.5-L01 (LOW)    - Normalizacion a minusculas de ADMIN_NOTIFICATION_EMAIL + loopback helper.
+[RESUELTO] 2.5-L03 (LOW)    - REVOKE/GRANT protegidos con pg_roles en 0012 + cobertura E2E en catalog-flow.ts.
+[ABIERTO]  2.5-L02 (LOW)    - Opcional no bloqueante: @font-face en bahia.css:3 apunta a next-devtools.
+
+--------------------------------------------------------------------------------
+2. LISTADO DE ERRORES Y HALLAZGOS ABIERTOS (FASES 3 Y 4)
+--------------------------------------------------------------------------------
+BLOQUEANTES / OBLIGATORIOS ANTES DEL CIERRE:
+
+1) F4-H01 [HIGH] — Evasion del cupo mensual P1 y envio de avisos falsos al cancelar turnos pasados
+   - Ubicacion:
+     * src/db/migrations/0014_market_and_bookings.sql (lineas 33, 123-128, 381-385, 404)
+     * src/modules/bookings/calendar.ts y src/components/bookings/calendar.tsx (lineas 25-34)
+   - Evidencia reproducida en PostgreSQL 17.12:
+     Un turno confirmed ya terminado hace 2h 30m (counts_toward_quota = true) pudo pasarse
+     a cancelled_by_professional via changeStatus(). Eso devolvio el cupo mensual
+     (counts_toward_quota -> false), encolo booking_cancelled y validateNotice devolvio proceed = true.
+     Ademas la UI muestra "Cancelar turno" incluso cuando el turno ya finalizo (b.finished = true).
+   - Impacto:
+     Permite a locales en Free (15/mes) o Pro (50/mes) cancelar turnos ya atendidos para
+     recuperar cupo ilimitadamente (rompe RF-04 / P1 / ADR-020), envia correos falsos a clientes
+     atendidos y en Fase 6 podria emitir creditos de sena indebidos.
+   - Correccion requerida:
+     En nueva migracion 0015_*.sql, exigir starts_at > clock_timestamp() para cancelled_by_professional
+     en private.finish_booking y private.guard_booking_snapshot. En UI, ocultar "Cancelar turno"
+     cuando starts_at <= statement_timestamp().
+
+2) F4-H02 [HIGH] — Compuerta Playwright E2E rota en desktop y mobile (20/22, 2 fallos)
+   - Ubicacion:
+     * tests/e2e/catalog-flow.ts (lineas 100-102), invocado desde tests/e2e/admin-mfa.spec.ts:134
+   - Evidencia reproducida en Chromium real (standalone):
+     Tras hacer clic en el enlace del cliente bloqueado (linea 100), la linea 101 ejecuta
+     owner.reload() antes de que Next.js App Router complete la navegacion hacia ?cliente=<uuid>.
+     El navegador recarga el listado en lugar de la ficha y falla toBeChecked() en linea 102
+     tanto en desktop-chromium como en mobile-chromium.
+   - Impacto:
+     Rompe el CI bloqueante (.github/workflows/ci.yml) y deja sin ejecutar el resto del test
+     (alta de 2da agenda, programacion de baja Ilimitado->Free, eleccion de agenda y
+     recuperacion de contrasena con MFA activo en admin-mfa.spec.ts).
+   - Correccion requerida:
+     Esperar explicitamente la navegacion (p. ej. expect(owner).toHaveURL(/cliente=/) y
+     expect(owner.getByLabel("Notas privadas")).toBeVisible()) antes de owner.reload().
+     Sin waitForTimeout ni retries.
+
+3) F3-M01 [MEDIUM] — Reduccion P2 deja services.deposit_enabled = true y bloquea price_override
+   - Ubicacion:
+     * src/db/migrations/0012_management_guards.sql (lineas 76-142, apply_due_plan_reductions)
+     * src/db/migrations/0013_catalog_and_schedule.sql (lineas 193-201, validate_service_configuration)
+   - Evidencia reproducida en PostgreSQL 17.12:
+     Tras bajar un local de unlimited a free (applied = 1), un servicio con sena fija ($5.000)
+     conservo deposit_enabled = true. Al editar professional_services.price_override = 4000
+     ya en plan Free, PostgreSQL rechazo la operacion con 23514 ("Revisar valores por profesional").
+   - Impacto:
+     Incumple P2 en BD (deshabilitar senas al bajar de plan), rompe overrides legitimos de precio
+     y reactivaria senas sin consentimiento nuevo si el local vuelve a unlimited.
+   - Correccion requerida:
+     En 0015_*.sql, limpiar deposit_enabled = false, deposit_type = NULL, deposit_value = NULL
+     en public.services dentro de private.apply_due_plan_reductions cuando NOT p.deposits_enabled.
+
+4) F4-M01 [MEDIUM] — Carga manual (manual_walkin, RF-14) bloqueada por min_booking_notice_minutes
+   - Ubicacion:
+     * src/db/migrations/0014_market_and_bookings.sql (lineas 321-325, private.reserve_slot)
+     * src/components/bookings/reservation.tsx (lineas 20-43)
+   - Evidencia reproducida en PostgreSQL 17.12:
+     Con el aviso minimo por defecto (60 min), un manual_walkin del titular para 39 min despues
+     fue rechazado con TB409 ("Fuera de ventana").
+   - Impacto:
+     Impide cargar clientes presenciales o de WhatsApp para atencion inmediata (RF-14) si el
+     local tiene un aviso minimo online realista.
+   - Correccion requerida:
+     En private.reserve_slot (0015_*.sql), aplicar min_booking_notice_minutes solo a source = 'online'
+     y exigir t >= stamp para source = 'manual_walkin' (manteniendo max_booking_advance_days,
+     slot_fits, bloqueos, GiST y cupo P1). En Reservation, usar notice: 0 cuando agenda esta presente.
+
+OBSERVACIONES OPCIONALES (LOW — NO BLOQUEANTES):
+- F4-L01: Agregar SET LOCAL statement_timeout = '5s' en lecturas publicas (directory/profile/agendaDay/availability)
+          y automatizar "Cargar turno manual" dentro de tests/e2e/catalog-flow.ts.
+- F4-L02: Aumentar .bh-theme en bahia.css:63 de 42x42 px a 44x44 px (y deuda 2.5-L02 de fuente next-devtools).
+
+--------------------------------------------------------------------------------
+3. TESTS Y VALIDACIONES EJECUTADAS (AUDITORIA INDEPENDIENTE)
+--------------------------------------------------------------------------------
+PASADOS:
+- package.json / package-lock.json: sin cambios desde Fase 2.4 (0 dependencias nuevas).
+- npm run typecheck:               OK (0 errores).
+- npm run lint:                    OK (0 errores).
+- git diff --check:                OK (limpio).
+- npm run test:unit:               197/197 PASADOS (26 archivos, incluida migrator.test.ts).
+- npm run db:migrate (x2):         OK, idempotente (15 migraciones 0000-0014).
+- Auditoria metadatos PostgreSQL:  OK — 10 tablas nuevas (0013-0014) con owner=turnosbahia_migrator,
+                                   ENABLE+FORCE RLS, 0 FKs sin indice, 0 privilegios a PUBLIC/anon/
+                                   authenticated/portal, sin escrituras directas en bookings/booking_addons/
+                                   establishment_clients; 14 funciones private.* con search_path="",
+                                   roles runtime sin SUPERUSER ni BYPASSRLS.
+- npm run test:integration:app:    58/58 PASADOS (11 archivos: management, catalog, bookings, etc.).
+- npm run test:provider:guarantees: 3/3 PASADOS (GoTrue v2.199.0 + Mailpit).
+- npm run test:recovery:           4/4 PASADOS.
+- npm run build (standalone):      OK (+ copia .next/static a .next/standalone/.next/static).
+- F4_HTTP=1 (standalone real):     7/7 PASADOS (10 POST concurrentes -> 1x201, 9x409, replay 200,
+                                   CSRF 403, manual anonimo 403, 0 PII en GET /api/bookings).
+- Sonda Chromium interactiva:      OK en 360px y 390px, temas claro y oscuro:
+                                   / (directorio), /[slug] (perfil + wa.me saneado rel=noreferrer),
+                                   login titular -> Calendario -> Cargar turno manual -> Actualizar calendario
+                                   (Manual + Confirmado) -> Clientes (listado, ficha e historial).
+                                   0 errores consola, 0 errores CSP, 0 assets fallidos, 0 overflow,
+                                   localStorage/sessionStorage vacios.
+- Sonda DST (America/New_York):    OK — hipotesis refutada; engine.ts y private.slot_fits coinciden 3/3
+                                   con intervalo 45 min en cambio de hora 2026-03-08.
+
+FALLIDOS:
+- npm run test:e2e -- --retries=0: 20/22 PASADOS, 2 FALLIDOS (desktop-chromium y mobile-chromium)
+                                   en tests/e2e/admin-mfa.spec.ts:134 -> tests/e2e/catalog-flow.ts:102
+                                   por hallazgo F4-H02.
+
+NO RE-EJECUTADOS / NOTAS OPERATIVAS:
+- F4_BENCHMARK=1 (p95 < 150 ms):   No re-ejecutada en esta auditoria (Codex informo p95 = 7.42 ms).
+- notification_booking_fk:         En BD local figura NOT VALID por 38 filas sinteticas previas de Fase 2.4
+                                   (ya documentado en STATUS.md s7; aplica a toda escritura nueva y se
+                                   valida automaticamente en BD limpia).
+- generated_images/:               4 PNG sin seguimiento declarados fuera de alcance; excluir de commits.
+
+--------------------------------------------------------------------------------
+4. INDICACIONES PROXIMAS A DESARROLLAR (HOJA DE RUTA INMEDIATA)
+--------------------------------------------------------------------------------
+PASO 1 — Remediacion controlada (Codex, previa autorizacion humana):
+  1. Crear migracion idempotente 0015_*.sql (registrada en meta/_journal.json, SIN editar 0012-0014
+     ni reiniciar la BD local ni regenerar contrasenas de .env.local/.env.migration.local):
+     - Corregir F4-H01: private.finish_booking y private.guard_booking_snapshot exigen
+       starts_at > clock_timestamp() para cancelled_by_professional.
+     - Corregir F3-M01: private.apply_due_plan_reductions limpia deposit_enabled/deposit_type/
+       deposit_value en public.services cuando NOT p.deposits_enabled.
+     - Corregir F4-M01: private.reserve_slot aplica min_booking_notice_minutes solo a source='online'
+       y exige t >= stamp para source='manual_walkin'.
+  2. Ajustar capa web/UI:
+     - Ocultar "Cancelar turno" en calendar.ts / calendar.tsx cuando starts_at <= statement_timestamp().
+     - Usar notice: 0 en reservation.tsx cuando se carga un turno manual (agenda presente).
+  3. Corregir F4-H02 en tests/e2e/catalog-flow.ts (esperar navegacion a ?cliente= antes de reload).
+  4. Agregar pruebas de regresion en tests/integration/bookings.test.ts (y unitarias si corresponde)
+     cubriendo F4-H01, F3-M01 y F4-M01.
+  5. Re-ejecutar validacion completa: typecheck, lint, test:unit, db:migrate (x2),
+     test:integration:app, test:provider:guarantees, test:recovery, build standalone y
+     npm run test:e2e -- --retries=0 exigiendo 22/22 en verde. Actualizar docs/STATUS.md.
+
+PASO 2 — Re-auditoria focalizada (Gemini):
+  - Verificar exclusivamente los cambios correctivos de F4-H01, F4-H02, F3-M01 y F4-M01,
+    ejecutar 22/22 Playwright E2E en Chromium real y emitir dictamen final de cierre.
+
+PASO 3 — Cierre de Fases 2.5, 3 y 4 (previa aprobacion humana):
+  - Actualizar docs/STATUS.md como fases cerradas, verificar inventario Git (excluyendo
+    generated_images/) y ejecutar commit local consolidado (sin push ni despliegue).
+
+PASO 4 — Siguiente fase del roadmap (solo tras autorizacion explicita humana):
+  - Fase 5A: Portal de clientes por DNI + correo verificado con OTP (/mi-turno),
+    sesion efimera HttpOnly, historial limitado a reservas vinculadas, reprogramacion
+    y cancelacion sin sena (sin habilitar senas ni creditos hasta Fase 5B/6 y decision P3).
+================================================================================

@@ -70,6 +70,10 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  // Solo para entornos locales que no permiten iniciar el monitor nativo de archivos.
+  ...(process.env.NODE_ENV === "development" && process.env.WATCHPACK_POLLING === "true"
+    ? { watchOptions: { pollIntervalMs: 1500 } }
+    : {}),
   poweredByHeader: false,
   reactStrictMode: true,
   async headers() {

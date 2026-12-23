@@ -267,7 +267,7 @@ export function parseRuntimeEnv(
   const resendApiBaseUrl =
     rawEnv.RESEND_API_BASE_URL?.trim() || DEFAULT_RESEND_API_BASE_URL;
   const adminNotificationEmail =
-    rawEnv.ADMIN_NOTIFICATION_EMAIL?.trim() || undefined;
+    rawEnv.ADMIN_NOTIFICATION_EMAIL?.trim().toLowerCase() || undefined;
 
   const result = runtimeEnvSchema.safeParse({
     NODE_ENV: rawEnv.NODE_ENV,

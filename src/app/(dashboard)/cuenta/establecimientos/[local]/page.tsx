@@ -1,0 +1,73 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { CalendarDays, List, ScanEye, CalendarRange, UsersRound } from "lucide-react";
+import { BackLink, planNames, Shell, statuses } from "@/components/management/bahia";
+import { AddProfessional, Agenda, Availability, Catalog } from "@/components/management/catalog";
+import { Calendar, Customers } from "@/components/bookings/calendar";
+import { getRuntimeDb } from "@/db";
+import { utcToLocalParts } from "@/lib/time";
+import { loadWorkspace } from "@/modules/catalog/repo";
+import { TenantAccessError } from "@/modules/establishments/tenant-context";
+import { requireAuthenticatedActor } from "@/modules/identity/session";
+
+export const dynamic = "force-dynamic";
+export const metadata = { title:"Servicios y agenda — Turnos Bahía" };
+
+export default async function WorkspacePage({params,searchParams}:{
+  params:Promise<{local:string}>;
+  searchParams:Promise<Record<string,string | string[] | undefined>>;
+}) {
+  const {local}=await params;
+  const base="/cuenta/establecimientos";
+  const user=await requireAuthenticatedActor(base);
+  const query=await searchParams;
+  const param=(key:string)=>typeof query[key]==="string"?query[key]:undefined;
+  const view=await loadWorkspace(getRuntimeDb(),user,local,param("agenda"),param("vista")==="calendario").catch(error=>{
+    if (error instanceof TenantAccessError) notFound();
+    throw error;
+  });
+  const {selected,shop,people,owner}=view;
+  const tabs=[
+    ...(owner ? [{value:"servicios",label:"Servicios",Icon:List}] : []),
+    {value:"horarios",label:"Horarios",Icon:CalendarDays},
+    {value:"disponibilidad",label:"Disponibilidad",Icon:ScanEye},
+    {value:"calendario",label:"Calendario",Icon:CalendarRange},
+    ...(owner ? [{value:"clientes",label:"Clientes",Icon:UsersRound}] : []),
+  ];
+  const tab=tabs.find(t=>t.value===param("vista")) ?? tabs[0]!;
+  const url=(agenda:string,vista:string)=>`${base}/${local}?agenda=${agenda}&vista=${vista}`;
+  const now=view.now;
+  const date=param("fecha") ?? utcToLocalParts(new Date(now),shop.timezone).date;
+  const extra=query.extra ? [query.extra].flat() : [];
+  return <Shell>
+    <BackLink href={base}>Mis establecimientos</BackLink>
+    <div className="bh-between bh-title">
+      <h1>{shop.name}</h1><span className="bh-tag">Plan {planNames[view.plan]} · {statuses[shop.moderationStatus]}</span>
+    </div>
+    <div className="bh-work">
+      <aside className="bh-stack">
+        <nav aria-label="Agendas" className="bh-card bh-stack">
+          <h2>Agendas</h2>
+          <div className="bh-people">{people.map(person=>
+            <Link key={person.publicId} href={url(person.publicId,tab.value)}
+              aria-current={selected.id===person.id?"page":undefined}>
+              <span aria-hidden="true">{person.displayName.charAt(0).toUpperCase()}</span>{person.displayName}{!person.isActive && " · Inactiva"}
+            </Link>)}</div>
+          <small>Zona horaria · <span title={shop.timezone}>{shop.timezone.split("/").at(-1)?.replaceAll("_"," ")}</span></small>
+        </nav>
+        {owner && view.plan==="unlimited" && <AddProfessional view={view}/>}
+      </aside>
+      <div className="bh-stack" key={selected.publicId}>
+        <nav className="bh-tabs" aria-label="Herramientas">
+          {tabs.map(({label,Icon,value})=><Link key={value} href={url(selected.isActive ? selected.publicId : people.find(p=>p.isActive)?.publicId??selected.publicId,value)}
+            aria-current={value===tab.value?"page":undefined}><Icon size={18} aria-hidden="true"/>{label}</Link>)}
+        </nav>
+        {tab.value==="calendario" && <Calendar view={view} query={query} user={user}/>}
+        {tab.value==="clientes" && owner && <Customers view={view} query={query} user={user}/>}
+        {tab.value==="servicios" && owner && <Catalog view={view}/>}
+        {tab.value==="horarios" && <Agenda view={view}/>}
+        {tab.value==="disponibilidad" && <Availability view={view} service={param("servicio")} date={date} extra={extra} now={now}/>}
+      </div>
+    </div>
+  </Shell>;
+}

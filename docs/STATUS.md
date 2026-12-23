@@ -1,11 +1,15 @@
 # Estado del Proyecto y Handoff — Turnos Bahía
 
-Documento vivo de seguimiento de etapa actual, tareas completadas, auditorías, dependencias, riesgos y coordinación entre **Antigravity (Gemini)** y **Codex (GPT)**.
+## Estado vigente
 
-- **Última actualización:** 2026-12-17
-- **Responsabilidades vigentes desde el 2026-12-17.** Codex dirige la arquitectura, implementa, prueba y documenta. Gemini en Antigravity audita de forma independiente. El desarrollador humano decide el alcance y aprueba cada fase. La próxima entrega de Codex se marcará `READY_FOR_GEMINI_REVIEW`.
-- **Etapa actual.** Fase 2.4 cerrada y aprobada el 17 de diciembre de 2026. Gemini implementó las notificaciones y Codex completó la auditoría independiente antes del intercambio de roles. Fase 2.5 pendiente de autorización.
-- **Estado de Git.** Cierre local de Fase 2.4 sobre la base `743d3bc`. Sin push ni despliegue.
+- **Última actualización:** 2026-12-23
+- **Responsabilidades desde el 17/12/2026.** Codex dirige la arquitectura, implementa, prueba y documenta. Gemini en Antigravity audita de forma independiente. El desarrollador humano decide el alcance y aprueba cada fase.
+- **Fases 2.5, 3 y 4 · Cerradas localmente el 22/12/2026.** [Entrega de Codex](#7-correcciones-de-fases-3-y-4) y [reauditoría favorable de Gemini](REVIEW.md#re-auditoría-focalizada-de-fases-25-3-y-4--22-de-diciembre-de-2026). Sin hallazgos críticos, altos ni medios abiertos. Deuda opcional de esta revisión en `2.5-L02` y `F4-L01` a `F4-L03`.
+- **Fase 5A y MVP 1A cerrados el 23/12/2026 por aprobación del responsable.** [Entrega de Codex](#fase-5a--portal-de-clientes) y [dictamen favorable de Gemini](REVIEW.md). Gemini completó la validación en Chromium y la auditoría de seguridad. Solo quedan dos observaciones opcionales, `5A-L01` y `5A-L02`.
+- **Fase 5B · Créditos de seña.** Continuación autorizada el 23/12/2026. P3 ratificada con el vencimiento original. Falta documentar la revisión jurídica. Sin cobros reales.
+- **Git.** El commit de cierre de 2.5 a 4 es `012addd`, hijo de `d3f024b`. Se creó en una copia local aislada porque el entorno impidió escribir en `.git`. El árbol principal conserva todos los cambios, incluida 5A sin commit. Mientras no se incorpore el cierre, distinguir las dos entregas. Quedan fuera del commit las imágenes de `generated_images/` y las copias `.txt` de auditoría. Sin push ni despliegue.
+
+**Para retomar.** Seguir [AGENTS.md §2.4](../AGENTS.md#24-entrega-y-auditoría-diferencial-por-fase). Actualizar esta cabecera y enlazar la última entrega y su dictamen. Los estados de entregas anteriores y del historial indican el momento en que se emitieron.
 
 ---
 
@@ -37,15 +41,17 @@ Documento vivo de seguimiento de etapa actual, tareas completadas, auditorías, 
 4. **Notificaciones:** Exclusivamente por email vía **Resend**; sin WhatsApp API paga por el momento. Mailpit habilitado solo en local y CI para pruebas de Auth.
 5. **Fase 2.1 (`ADR-014` local, `ADR-015`, `ADR-016`):** FK física `profiles.id → auth.users(id)` en PostgreSQL 17 local/CI con restauración exacta de `pg_auth_members`, autorizaciones de recuperación de consumo atómico irreversible antes de `updateUser()` (`private.recovery_authorizations`) y rate limiting en PostgreSQL con frontera explícita de proxies (`TRUSTED_PROXY_MODE`).
 6. **Fase 2.2 (`ADR-017` y Protocolo V2):** MFA TOTP obligatorio `AAL2` con respaldo (sin eliminación autónoma en UI), RBAC centralizado *deny-by-default*, `public.audit_logs` append-only (`0003`), coordinación persistente `private.mfa_operations` (`0004`), separación de workflows CI (`ci.yml` bloqueante + `provider-limitations.yml` manual) y adopción permanente del **Protocolo de Desarrollo Autónomo V2** en [AGENTS.md](../AGENTS.md). Se permite continuar el desarrollo local del MVP manteniendo **`R-01` abierto como riesgo conocido** hasta decisión definitiva previa al despliegue comercial.
+7. **P2 aprobada el 2026-12-17.** La [política de reducción de plan](PRODUCT.md#32-p2-reducción-de-plan) establece el cierre del período, la elección de agenda por el dueño, la resolución previa de créditos y la conservación de turnos e historial. La Fase 2.5 cubre planes y agendas. Reservas y créditos aún no existen.
+8. **Identidad visual aprobada el 2026-12-17.** Se adopta la propuesta D, [«Bahía»](IDENTIDAD_VISUAL.md), para las interfaces públicas y de gestión de Turnos Bahía. La maqueta del buscador es la referencia visual.
+
+9. **P1 aprobada el 22/12/2026.** El mes y consumo de cada reserva se rigen por [Producto $3](PRODUCT.md) y [ADR-020](DECISIONS.md).
 
 ### Pendientes antes de fases posteriores / producción
 - **Riesgo conocido `R-01` (abierto, decisión definitiva antes de despliegue comercial):** `gotrue:v2.199.0` no es atómico ante llamadas directas fuera de Turnos Bahía (`provider-gotrue-limitations.test.ts`). Mitigado dentro de la aplicación por `ADR-017`/`0004`, cookies `HttpOnly` server-only y CSP; monitoreado manualmente vía `.github/workflows/provider-limitations.yml`.
 - **Validación remota de GitHub Actions:** pendiente de primer push/ejecución remota autorizada sobre runners `ubuntu-latest`.
-- **Validación en Supabase Cloud (pendiente antes de despliegue productivo):** verificar `ADR-014`, migraciones `0003`–`0010` y replicar `supabase/config.toml` (`max_enrolled_factors = 2`, política de contraseñas) en Supabase Cloud; **no se afirma compatibilidad Cloud sin prueba directa previa a producción** (ver [docs/DECISIONS.md](DECISIONS.md)).
+- **Validación en Supabase Cloud (pendiente antes de despliegue productivo):** verificar `ADR-014`, migraciones `0003`–`0015` y replicar `supabase/config.toml` (`max_enrolled_factors = 2`, política de contraseñas) en Supabase Cloud; **no se afirma compatibilidad Cloud sin prueba directa previa a producción** (ver [docs/DECISIONS.md](DECISIONS.md)).
 - **Inventario histórico de factores verificados:** diferido por decisión explícita (detección de sustitución externa 1-a-1 entre operaciones cerradas).
-- **`P1` (antes de Fase 4):** Ratificación de criterio de cómputo de cupo mensual (ver [docs/PRODUCT.md](PRODUCT.md) §3.1).
-- **`P2` (antes de cambios de plan en Fase 2.3+):** Ratificación de política de downgrade de planes y agendas activas.
-- **`P3` + revisión jurídica (antes de Fase 5B):** Ratificación comercial y dictamen legal sobre créditos y cancelaciones con seña.
+- **Antes de Fase 5B.** Dictamen jurídico sobre créditos, cancelaciones, restitución y consentimiento. P3 ya fue ratificada en [ADR-022](DECISIONS.md).
 - **SMTP Resend para Supabase Auth y programador/retención (antes de usuarios/datos reales):** Configurar SMTP Resend para correos externos de Auth (previa autorización), validar programador externo a Vercel Hobby y aprobar plazos de retención (Ley 25.326).
 - **Deuda técnica `LOW` no bloqueante registrada en cierre de Fase 2.3 ([docs/REVIEW.md](REVIEW.md)):**
   - **`2.3-L01`:** En `src/db/promote-admin.ts`, distinguir el rechazo del trigger `profiles_prevent_admin_with_memberships` de otros errores PostgreSQL `42501` de permisos mediante un identificador específico para preservar diagnósticos distintos.
@@ -68,6 +74,7 @@ Documento vivo de seguimiento de etapa actual, tareas completadas, auditorías, 
 | **Fase 2.4 — Auditoría 1 (2026-12-17)** | `notification_outbox` (`0008`–`0009`), despachador, Resend HTTP, endpoints cron/dead_letter y ejecutor CLI | Detectados `2.4-H01..H03` y `2.4-M01..M04` en [docs/REVIEW.md](REVIEW.md). Remediados con `0010_notification_outbox_audit_fixes.sql`, reclamo fila a fila + `renew_notification_lease`, purga `CHECK`/trigger OTP, aislamiento de sobres corruptos, bloqueo de `expected_booking_version` sin validador, clasificación oficial de `409` y contrato estricto del ejecutor CLI. | Revisada (Auditoría 2) |
 | **Fase 2.4 — Auditoría 2 (2026-12-17)** | Re-auditoría tras `0010` (`2.4-H01..H03`, `2.4-M01..M04`) | Aprobados `2.4-H01`, `2.4-H03` y `2.4-M01..M04`. Pendientes únicamente **`2.4-H02`** (revalidación con reloj actualizado y `renewal.leaseUntil` tras esperar `renewNotificationLease`) y **`2.4-H04`** (`seenIds` cortando el lote tras confirmar un segundo reclamo en BD). Ambos remediados con pruebas unitarias e integración en PostgreSQL 17 real (`208/208` verde). | Revisada en auditoría 3 |
 | **Fase 2.4 — Auditoría 3 (2026-12-17)** | Codex revisó `2.4-H02`, `2.4-H04` y las pruebas de regresión de Gemini. | Ocho hallazgos resueltos. El [dictamen](REVIEW.md) distingue las simulaciones y pruebas independientes de la suite completa informada por Gemini. | Favorable. Cierre aprobado el 2026-12-17 |
+| **Fase 2.5 — Auditoría 1 (2026-12-17)** | Gemini revisó la entrega inicial y aplicó `0011` en pruebas. | [Dictamen](REVIEW.md) con un HIGH, tres MEDIUM y tres LOW. Correcciones y evidencia en §7. | No aprobada para cierre. Verificación conjunta pendiente. |
 
 ---
 
@@ -119,7 +126,7 @@ Instaladas con `npm ci --ignore-scripts` (versiones exactas en [package.json](..
 
 | Hallazgo | Documento principal | Estado / comprobación o decisión pendiente |
 |---|---|---|
-| H-01 | [Seguridad §3](SECURITY.md) | Pendiente (Fase 5A): probar historiales separados y recuperación. |
+| H-01 | [Seguridad §3](SECURITY.md) | Historial por reserva, dos correos para un DNI y cambio con doble verificación probados en 5A. Pendiente auditoría. |
 | H-02 | [Base de datos §6](DATABASE.md) | **Validado en Fases 1, 2.1, 2.2 y 2.3** (`profiles`, `audit_logs`, `categories`, `plans`, `establishments`, `establishment_subscriptions`, `professionals`, `establishment_members` con `FORCE RLS`, bloqueo Data API y limpieza tras `COMMIT`/`ROLLBACK` en `max: 1`). Continuar sobre tablas de agenda/reservas en Fase 3+. |
 | H-03 | Base de datos §3.6 | **Validado en Fase 2.3** para `professionals (establishment_id, id)` y FK compuesta en `establishment_members` (`23503` ante cruce de local). Extender a catálogo, horarios y reservas en Fases 3–4. |
 | H-04 | Seguridad §2 | **Validado en Fases 2.2 y 2.3** (RBAC centralizado, `validateActorContext`, aislamiento anti-IDOR entre 2 locales y entre 2 agendas `staff` del mismo local en BD + app, fail-closed al desactivar profesional). |
@@ -131,21 +138,165 @@ Instaladas con `npm ci --ignore-scripts` (versiones exactas en [package.json](..
 | H-10 | Arquitectura §6 | Pendiente (Fase 6): conciliar pagos tardíos, dobles y reversos. |
 | H-11 | [Producto §4.3](PRODUCT.md) | Pendiente (previo a Fase 5B): revisión jurídica. |
 | M-01 | Producto §3.1 | Pendiente (previo a Fase 4): ratificar P1. |
-| M-02 | Producto §3.1 | Pendiente (previo a cambios de plan en Fase 2.3+): ratificar P2. |
-| M-03 | Arquitectura §5.4 | Pendiente (Fase 4): probar transiciones válidas y denegadas. |
-| M-04 | Producto §3.1 | Pendiente (previo a Fase 5B): ratificar P3. |
+| M-02 | Producto §3.2 | P2 probada con turnos futuros, conservación de historial y desactivación. Pendientes señas y créditos en MVP 1B. |
+| M-03 | Arquitectura §5.4 | Altas, cancelación profesional, asistencia, ausencia y expiración probadas. Portal sin seña probado en 5A. Las transiciones de pago siguen pendientes. |
+| M-04 | Producto §3.1 | Ratificada el 22/12/2026 en ADR-022. La validación jurídica sigue pendiente. |
 | M-05 | Base de datos §3.6 | **Validado en Fases 2.1, 2.2 y 2.3** para `profiles`, `rate_limit_buckets`, `recovery_authorizations`, `audit_logs`, `mfa_operations` y las 6 tablas multi-tenant (`0005`); continuar en catálogo/reservas en Fases 3–4. |
 | M-06 | Arquitectura §7 | **Validado en Fase 2.4 (`notification-outbox.test.ts`, `ADR-018`)**: caída del proveedor (`503`/`500`) + reintento exponencial con misma `Idempotency-Key`, cuota agotada (`429` + `Retry-After` + alerta), pérdida de worker + fencing `claim_token`, descarte sin reenvío de OTP vencido/recordatorio obsoleto, abandono >24 h a `dead_letter` con revisión manual y exposición saneada solo para Admin AAL2. Extender con validaciones de versión de reserva real en Fase 4. |
 | M-07 | Arquitectura §9 | Pendiente (previo a producción): verificar precios, margen y consumo real. |
 | M-08 | Seguridad §5.1 | Pendiente (previo a datos reales): aprobar plazos de retención. |
 | M-09 | Seguridad §2.1–2.2 | **Cerrado en entorno local/CI (Fases 2.1 y 2.2):** confirmación obligatoria (Mailpit), renovación concurrente, recuperación atómica irreversible, logout resiliente, MFA TOTP obligatorio `AAL2` + respaldo y coordinación MFA (`0004`). **Pendiente:** SMTP Resend y validación Cloud previos a usuarios externos. |
-| L-01 | Base de datos §5 | Pendiente (Fase 2.3–4): revisar índices con planes de ejecución (`EXPLAIN`). |
-| L-02 | [Requisitos §3.13](REQUIREMENTS.md) | **Validado en Fase 2.3** (`RESERVED_ESTABLISHMENT_SLUGS` + `CHECK` en `public.establishments` + `UNIQUE (slug)` en PostgreSQL y Zod). Extender a E2E de alta en Fase 2.5. |
+| L-01 | Base de datos §5 | Revisadas las consultas de ocupación, cupo y calendario con `EXPLAIN (ANALYZE, BUFFERS)` en local. Repetir con carga del piloto. |
+| L-02 | [Requisitos §3.13](REQUIREMENTS.md) | **Validado en Fase 2.3** (`RESERVED_ESTABLISHMENT_SLUGS` + `CHECK` en `public.establishments` + `UNIQUE (slug)` en PostgreSQL y Zod). Se agregó la prueba E2E de alta y enlace reservado en Fase 2.5. Ejecución pendiente. |
 | L-03 | [Decisiones](DECISIONS.md) | Pendiente (previo a producción): verificar límites de portabilidad y rendimiento (incluye validación Cloud de `ADR-014`). |
 
 ---
 
-## 7. Entrega técnica de la Fase 2.4 — cerrada
+## Fase 5B — Preparación de créditos de seña
+
+**Alcance y dependencias del 23/12/2026.** RF-03, RF-16 a RF-19 y RF-23. P3 ratificada en [Producto](PRODUCT.md). Simular señas solo con datos de prueba. Mercado Pago, fondos y webhooks quedan para Fase 6. Falta la revisión jurídica de cancelaciones, restituciones, excepciones y consentimiento.
+
+| Caso de prueba | Resultado exigido |
+| --- | --- |
+| Cancelación elegible y repetición | Un derecho por reserva de origen y un aviso transaccional. El profesional solo puede cancelar antes del inicio. Probar los dos lados del límite horario del cliente. |
+| Dos créditos, cinco canjes concurrentes del mismo código | Solo una reserva confirmada con el elegido. El otro crédito sigue activo. Un fallo forzado tras el canje revierte reserva, crédito y avisos. |
+| Cambio de servicio, profesional y precio | Cobertura íntegra de la nueva seña en el mismo establecimiento. Rechazo si cambian el titular o el local, aunque coincida el DNI. |
+| Reprogramación, restitución y vencimiento | Reprogramar conserva la cobertura. Restituir mantiene el vencimiento original. Fuera de ventana no se restituye. Al cumplirse 30 días desde la emisión no se admite canje. |
+| Suspensión, cierre y reducción de plan | Preservar saldo para revisión ante suspensión o cierre. Reemplazar el bloqueo global de `0015` por una comprobación de derechos pendientes bajo el lock de cada local. Un local ajeno puede bajar de plan. |
+| Privacidad y recuperación | Exigir sesión válida y pertenencia para mostrar o canjear. Verificar copia cifrada, separación entre locales, rotación de claves, purga y reintentos sin duplicar derechos ni exponer códigos. |
+
+## Fase 5A — Portal de clientes
+
+**Cierre del 23/12/2026.** El responsable aprobó el MVP 1A. Se verificó el inventario de la entrega respecto de `012addd`, incluidas las migraciones `0016` y `0017`, el portal y las pruebas. Se conservan las dos observaciones opcionales de Gemini. Mensaje de commit propuesto para 5A, `feat(portal): vincular y gestionar turnos sin seña mediante DNI y OTP`. El cierre funcional es independiente del commit pendiente.
+
+**Resultado de la revisión del 22/12/2026.** Gemini verificó 200/200 unitarias, 5/5 pruebas del portal por HTTP y 24/24 E2E sin reintentos en Chromium de escritorio y móvil. El [dictamen independiente](REVIEW.md) resuelve las limitaciones de ejecución indicadas en la entrega original. Sin hallazgos bloqueantes.
+
+### Entrega original
+
+**READY_FOR_GEMINI_REVIEW** · 22/12/2026 · Implementó Codex · Audita Gemini · Base de comparación `012addd`. Revisar también los archivos nuevos sin seguimiento. Mientras `main` esté en `d3f024b`, el cierre anterior está en la copia local temporal `/tmp/turnos-cierre.KLU0mX2O/repo` y el paquete verificado `/tmp/turnos-cierre.KLU0mX2O/cierre.bundle`. Se ensayó su incorporación en otra copia sin alterar el trabajo de 5A.
+
+- **Alcance.** RF-03, RF-16 y RF-23 sin pagos. `/mi-turno`, `/api/portal`, módulo y formularios de portal, proxy, comprobante y plantillas de correo. Migraciones `0016` y `0017`, esquema Drizzle y pruebas. Sin nuevas dependencias. [P3](DECISIONS.md) solo se documentó.
+- **Revisar.** Verificación separada de cada reserva web o manual, denegación de acceso entre pares, límites de reenvío y respuesta uniforme. Probar uso único, dos buzones, aislamiento por rol y sesión, revocación, competencia por un horario, conservación de P1, precio y margen, invalidación de avisos y rollback. Las reservas previas sin referencia en su email requieren el código del comprobante. No hay transferencia automática si falta acceso a un buzón.
+- **Base local.** Migraciones ensayadas por duplicado en transacciones revertidas y reaplicación del migrador sin cambios, 18 entradas. RLS forzada en las tres tablas privadas. Ocho funciones con `search_path` vacío y sin ejecución para `anon` ni `authenticated`. Solo el rol de portal ejecuta historial y gestión. Se comprobó la eliminación de correos legibles en los desafíos y el rechazo de un destino sustituido.
+- **Pruebas.** TypeScript, lint, build standalone y `git diff --check` correctos. Unitarias 197/200. Tres casos del CLI de migración bloqueados por IPC de `tsx` con `EPERM`, controles equivalentes 3/3 con `node --import tsx`. Primera ejecución combinada 74/75 con la intermitencia conocida `F4-L03` en `notification-outbox.test.ts`, línea 1526. Cola aislada 7/7. Garantías del proveedor 3/3 y recuperación 4/4. Regresión final de aplicación 68/68, incluidas 5/5 de portal con `F5_HTTP=1`, standalone en `http://127.0.0.1:3155`, mismo entorno de aplicación y transporte externo desactivado. La prueba HTTP verifica cookies, CSRF, historial, dos verificaciones simultáneas, reprogramación, cancelación y logout.
+- **Interfaz.** Playwright sin reintentos 10/24. El entorno bloqueó los 14 arranques de Chromium en `bootstrap_check_in`. El navegador integrado mostró el acceso sin desbordamiento a 360, 390 y 1280 px, respuesta uniforme y rechazo del OTP inválido. Repetir las unitarias originales y `npm run test:e2e -- --retries=0`, incluidos `portal.spec.ts` y el recorrido autenticado de `catalog-flow.ts`, antes del cierre. No se verificó envío externo ni se habilitó un modo de acceso sin OTP.
+
+## 7. Correcciones de Fases 3 y 4
+
+**READY_FOR_GEMINI_REVIEW** · 22/12/2026 · Implementó Codex · Audita Gemini · Base `d3f024b`. Revisión diferencial sobre el [dictamen previo](REVIEW.md). El árbol de trabajo incluye archivos nuevos sin seguimiento. Las dos decisiones de producto constan en [ADR-021](DECISIONS.md). Sin cierre, commit ni despliegue.
+
+| ID | Cambio y evidencia para revisar |
+| --- | --- |
+| F4-H01 | `0015_booking_and_plan_guards.sql` exige inicio futuro en la función y en el trigger. El control de vigencia descarta avisos retroactivos. El calendario usa `canCancel`. Dos casos en `bookings.test.ts` verifican el rechazo por RPC y SQL, estado, versión, cupo y ausencia de avisos durante y después del turno. Se conserva la cancelación futura. |
+| F4-H02 | `tests/e2e/catalog-flow.ts` espera la URL del cliente y la visibilidad de Notas privadas antes de recargar. Sin pausas fijas, más reintentos ni cambios de timeout. Falta validar el recorrido completo en Chromium. |
+| F3-M01 | `0015` limpia las señas al aplicar la reducción P2 y corrige residuos anteriores. Dos casos en `management.test.ts` cubren Free y Pro, edición de precio y vuelta a Ilimitado sin reactivación. |
+| F4-M01 | `market.ts` y `reservation.tsx` respetan el canal al listar horarios. `reserve_slot` conserva la antelación online y prohíbe el pasado en ambos canales. Pruebas en `bookings.test.ts` de unidad e integración con titular, personal, tercero y solape. |
+
+### Verificaciones de la remediación
+
+- PostgreSQL 17 local. Se reprodujeron los fallos antes del cambio y pasaron las cinco regresiones de integración y la unitaria nueva. Se ejecutó `0015` dos veces en una transacción revertida y se corrió el migrador dos veces en la base local, con 16 entradas. Se verificaron permisos y `search_path` de las cinco funciones. Se corrigió un servicio residual. Sin editar `0012` a `0014`.
+- `typecheck`, `lint`, build standalone y `git diff --check` correctos. Sin cambios de dependencias. Vitest con configuración nativa, 195/198 unitarias. El entorno impidió abrir el socket IPC del CLI `tsx` en tres casos del migrador. Pasaron los tres controles equivalentes mediante `node --import tsx`.
+- Primera ejecución combinada con `F4_HTTP=1`, 70/71. En `notification-outbox.test.ts` el aviso esperado no apareció en el lote mixto de cinco. La causa no quedó aislada. La repetición completa de aplicación pasó 64/64, incluido HTTP concurrente. Garantías del proveedor 3/3 y recuperación 4/4 en la primera ejecución.
+- Playwright sin reintentos, 10 casos sin navegador aprobados y 12 bloqueados al lanzar Chromium por `bootstrap_check_in`. En navegador integrado con datos sintéticos se comprobó la nota y el bloqueo tras volver al listado, reabrir y recargar la ficha a 1280×850 y 390×844. El calendario mostró el turno en curso sin opción de cancelación.
+- **Auditoría solicitada.** Verificar estos cuatro hallazgos, repetir las unitarias originales y `npm run test:e2e -- --retries=0` en standalone hasta comprobar el resultado de los 22 casos, incluyendo recuperación MFA. Revisar el lote mixto en una base de pruebas aislada. Siguen fuera del alcance las observaciones LOW y la fase siguiente.
+
+## Entrega original de Fase 4 — Directorio y reservas sin seña
+
+22/12/2026 · Implementó Codex · Audita Gemini · Base `d3f024b`. El árbol incluye trabajo anterior de 2.5 y 3. Revisar también los archivos nuevos sin seguimiento. Esta entrega no cierra ninguna fase.
+
+### Alcance
+
+- Directorio SSR en `/` con filtros combinables, prioridad del plan, paginación y acceso por horario. Perfil en `/[slug]` con contacto opcional, política, servicio por profesional, adicionales y reserva. La confirmación requiere los datos de contacto y DNI, sin alta de cuenta.
+- `0014_market_and_bookings.sql`, modelos de Drizzle y módulo `bookings`. P1 por creación, idempotencia, restricciones de solape y pertenencia, validación de cambios en agenda, historial por turno y avisos cifrados dentro de la transacción. El recordatorio a 24 h es una decisión de implementación revisable. No se habilitaron cobros, créditos, acceso por DNI ni envío externo.
+- El panel permite elegir día o semana, cargar turnos manuales, cancelar y registrar asistencia o ausencia. El dueño gestiona la cartera, las notas y los bloqueos, y conserva el calendario de agendas desactivadas. El personal solo accede a su agenda.
+- El alcance exacto del modelo, los controles y el flujo se documentan en [DATABASE.md](DATABASE.md), [SECURITY.md](SECURITY.md), [ARCHITECTURE.md](ARCHITECTURE.md) y [ADR-020](DECISIONS.md). No hay dependencias nuevas.
+
+### Validación local con PostgreSQL 17, Supabase Auth y Mailpit
+
+| Comprobación | Evidencia |
+| --- | --- |
+| Migración y permisos | Migración probada dos veces en una transacción revertida. Aplicación local y segunda ejecución sin reaplicar, 15 entradas hasta `0014`. RLS forzada en las tres tablas. Pruebas sin contexto, dueño ajeno, personal y escritura directa. |
+| Compilación y calidad | `npm run typecheck`, `npm run lint`, `npm run build` y `git diff --check` correctos. Portada y salud 200. Panel sin sesión 307. |
+| Vitest | 58/58 de aplicación, 3/3 garantías de proveedor y 4/4 recuperación. Las dos caracterizaciones de limitaciones de GoTrue fallaron al reproducir R-01, concurrencia entre descarte y verificación y exceso de factores. No se modificaron las garantías ni las pruebas del proveedor. |
+| Unitarias | 194/197, incluidas 17/17 nuevas. Las tres pruebas del migrador fallan al abrir el socket IPC de `tsx` con `EPERM`. Las comprobaciones equivalentes de importación y errores seguros pasaron 3/3 con `node --import tsx`. Repetir el CLI original en CI. |
+| Reservas | Con barrera observada en `pg_locks` y pool de 20 conexiones, 100 intentos produjeron un alta y 99 conflictos. Al disputar el cupo 15 del plan Free entre web y recepción se aceptó uno de cinco. Las fechas de turno eran del mes siguiente. Se verificaron estado persistido, reintento, agenda en paralelo, buffer, adicionales, bloqueo, excepción, suspensión, cambio de plan, P2 y expiración sin cron. |
+| HTTP real | Con `npm run dev` en `http://localhost:3000` y `F4_HTTP=1` solo en integración, 7/7 en `bookings.test.ts`. Diez POST simultáneos produjeron un 201 y nueve 409, reintento 200, origen ajeno y carga manual anónima 403. |
+| Rendimiento | macOS local, Node 24.13, PostgreSQL 17.12, pool de aplicación de 10. Para repetir en la base de pruebas, usar `F4_BENCHMARK=1 TRUSTED_PROXY_MODE=reverse_proxy TRUSTED_PROXY_HOPS=1` solo en el proceso de integración y seleccionar `bookings.test.ts`. 100 locales sintéticos, 50 turnos por local, 100 consultas de calentamiento y 1.000 medidas, concurrencia 20. Entrada al handler GET hasta respuesta, con validación, limitador, SQL y cálculo de horarios, sin red exterior ni compilación de Next. Primera consulta 67,54 ms, p50 44,32 ms, p95 56,11 ms y p99 61,35 ms. Objetivo p95 inferior a 150 ms. Se suspendieron los locales de ensayo. |
+| Índices | `EXPLAIN (ANALYZE, BUFFERS)` utilizó `bookings_no_overlap` y `bookings_offer_idx` para ocupación, `bookings_month_idx` para el recuento y `bookings_agenda_idx` para calendario. |
+| Interfaz | Reserva pública registrada con datos sintéticos desde el navegador integrado, verificada en PostgreSQL y cancelada al finalizar. Portada y formulario sin desbordamiento horizontal a 360, 390, 430 y 1280 px. Se comprobó selección por teclado, foco visible y ambos temas en portada. Playwright detectó 22 casos y pasaron los 10 ejecutables sin navegador. Chromium abortó con `bootstrap_check_in` al abrirlo. Quedan 12 casos de navegador, incluido el recorrido privado ampliado, y la revisión completa de accesibilidad. |
+
+### Solicitud original de revisión independiente
+
+1. Comprobar que ni el directorio ni las rutas de confirmación revelen PII privada, que los permisos SQL se mantengan al cambiar de agenda y que las solicitudes repetidas no dupliquen avisos. Revisar la matriz de estados, RLS y los bloqueos de P1 y P2. Se hizo la comprobación interna de los seis grupos de valores inseguros por defecto. La revisión diferencial independiente corresponde a Gemini.
+2. La FK compuesta de avisos controla las nuevas referencias. En esta base se detectaron 38 avisos históricos con identificadores sintéticos previos a reservas. No se eliminaron ni reasignaron. `notification_booking_fk` queda sin validar para ese histórico. Verificar la validación automática en base limpia y acordar el tratamiento de los datos locales antes de validar aquí.
+3. Repetir CLI y E2E en un entorno compatible. Probar alta manual desde el panel y la cartera privada con navegador. Revisar los límites de abuso y la anticipación del recordatorio antes del piloto. R-01 sigue abierto. Quedan pendientes restauración, retención, SMTP, programador y pruebas con servicios externos antes de utilizar datos reales.
+4. Mantener el alcance de revisión anterior indicado debajo. Registrar hallazgos en `docs/REVIEW.md`. Esperar autorización humana para corregirlos, cerrar, hacer commit o iniciar 5A.
+
+---
+
+## Entrega anterior de Fases 2.5 y 3
+
+**READY_FOR_GEMINI_REVIEW** · 17/12/2026 · Implementó Codex · Audita Gemini · Base `d3f024b`. Se entrega la fase completa por autorización humana. La aprobación de cierre queda pendiente de las comprobaciones indicadas, del dictamen y de la decisión del desarrollador.
+
+### Correcciones sobre el [informe de Gemini](REVIEW.md)
+
+| ID | Cambio y verificación pendiente |
+| --- | --- |
+| 2.5-H01 | Playwright busca la alerta dentro del formulario de alta. Conserva la comprobación de foco, el enlace reservado, la corrección y el alta. Repetir escritorio y móvil. |
+| 2.5-M01 | `0012_management_guards.sql` exige contexto de lote exclusivo, sin actor ni portal. El repositorio usa `runWithPlanReductionContext` y timeout local de 5 s. Hay pruebas de rechazo, aplicación y limpieza tras confirmar o revertir. |
+| 2.5-M02 | El administrador debe informar un cierre futuro cuando falte o haya vencido. Una fecha futura vigente se conserva. La base y el panel usan el reloj de PostgreSQL. |
+| 2.5-M03 | Se conserva la categoría inactiva cuando no cambia. Altas y reasignaciones validan categoría activa bajo bloqueo. |
+| 2.5-L01 | Correo del destinatario normalizado y detección de loopback compartida. |
+| 2.5-L02, L03 | Pendiente opcional desacoplar Geist de la ruta privada de Next. Se amplió el recorrido E2E de moderación, plan, agenda y elección de profesional. `0012` comprueba qué roles existen, pero la instalación inicial de `0011` sigue requiriendo los roles de Supabase. Se preservó intacta la migración aplicada. |
+
+### Fase 3 · RF-06 a RF-10
+
+- Panel protegido `/cuenta/establecimientos/[local]`. El dueño administra servicios, adicionales, asignaciones, precios y duraciones por profesional, reglas del local y nuevas agendas según el plan. Crear un servicio lo asigna a la agenda seleccionada. Desactivarlo conserva el registro. Solo un local aprobado con Ilimitado activo puede configurar una seña. Queda constancia de la confirmación en la auditoría, sin cobro ni activación de la política legal futura.
+- El personal gestiona sus franjas, excepciones y bloqueos según [SECURITY.md §2](SECURITY.md). El dueño puede gestionar todas las agendas del local. `0013_catalog_and_schedule.sql` añade siete tablas con RLS forzada, claves compuestas y exclusiones de solapamiento. El repositorio revalida el alcance después de adquirir los bloqueos, controla versiones, limita los reintentos y registra los cambios en la misma transacción. Ver [DATABASE.md](DATABASE.md).
+- La consulta privada usa una instantánea consistente y el motor de [ARCHITECTURE.md §4](ARCHITECTURE.md). Incluye precio, seña estimada, margen, adicionales, jornadas cortadas, excepciones, bloqueos, antelación y zona IANA. El motor acepta reservas y retenciones como entrada. La persistencia y revalidación al reservar corresponden a Fase 4.
+- Sin dependencias nuevas, commits, push ni despliegues. Revisar los nuevos archivos con `git status --short --untracked-files=all` además de `git diff`. Las propuestas anteriores en `generated_images/` quedan fuera de la entrega.
+
+### Validación del implementador y límites
+
+| Control | Resultado |
+| --- | --- |
+| TypeScript estricto, ESLint, build standalone, `git diff --check` | Pasaron localmente. |
+| Vitest unitario con configuración nativa | **177/180**. **28/28** en catálogo y motor. Incluye el criterio 3, medianoche, cambios de huso, corte, duplicación de ocupaciones, vigencia de retenciones y comparación con un barrido minuto a minuto. Tres lanzamientos del CLI en `migrator.test.ts` fallaron por `listen EPERM` en el socket de `tsx`. Las tres comprobaciones equivalentes con `node --import tsx` pasaron, sin modificar la suite. |
+| PostgreSQL 17.12 local | `0012` y `0013` ejecutadas dos veces en una transacción revertida. Pruebas con datos sintéticos y `SET LOCAL ROLE` para migrador y app, en sesión local de administración. Se comprobaron M01–M03, aislamiento entre dos locales y dos agendas, edición del personal, rechazo de FK cruzada, franjas solapadas, reglas de seña, horarios especiales, bloqueos y vista previa. Se verificó también la transacción de lectura repetible. Sin cambios persistentes de esquema ni de permisos. Las pruebas con roles de conexión independientes y concurrencia siguen pendientes. |
+| Interfaz | Se inspeccionaron los componentes renderizados con datos sintéticos en escritorio y a 360, 390 y 430 px, ambos temas, foco de teclado y consulta con un adicional. El adicional pasó el servicio de 45 a 55 min y descartó el último inicio de cada franja. Esta inspección no cubrió la sesión real ni las acciones de escritura en navegador. |
+| Rendimiento | Medición orientativa de 1.000 consultas en memoria con una agenda, dos franjas especiales, un adicional y un bloqueo. p95 de 0,111 ms. Pendiente el criterio 12 con SQL, 100 locales, reservas y concurrencia cuando exista la persistencia de Fase 4. |
+| Integración y E2E | La validación del entorno detuvo las 10 suites de aplicación antes de los **52 casos**. Playwright enumeró **22 casos**. El arranque real quedó bloqueado por ausencia de `DATABASE_URL`. Esta sesión carece de variables locales de runtime, credenciales separadas de los roles y acceso al socket de Docker. No se cambiaron contraseñas ni se omitieron controles. |
+
+### Actualización del entorno local del 17/12/2026 · previa a la auditoría
+
+Se resolvió `startup.runtime_env_invalid` en la máquina del desarrollador. Las credenciales locales de los roles de app y migración se regeneraron y guardaron separadas en los archivos ignorados por Git, con permisos 0600. El transporte externo sigue deshabilitado. Se aplicaron `0012` y `0013` con el migrador aislado mediante `node --env-file=.env.migration.local --import tsx src/db/migrate.ts`. La segunda ejecución conservó las 14 migraciones. Evitar regenerar estos secretos en cada prueba.
+
+Next.js arrancó en desarrollo con Turbopack y la opción de sondeo para entornos sin FSEvents. Portada, login, registro y salud respondieron 200. Cuenta y establecimientos sin sesión redirigieron a login. Pasaron **5/5** casos de `tests/integration/catalog.test.ts` con los roles locales, Auth y Mailpit. La limitación de variables de la tabla anterior corresponde al ensayo inicial. Sigue pendiente la validación integral independiente.
+
+### Solicitud de auditoría única a Gemini
+
+1. Verificar las correcciones de 2.5 y su impacto, y auditar en conjunto toda la Fase 3. Priorizar RLS de agenda y rangos, permisos de personal, versiones obsoletas, carreras de plan, horas y excepciones, cálculo de precio y fronteras horarias.
+2. En la base local de pruebas con credenciales separadas según [README.md](../README.md), aplicar las migraciones desde `0011` con `npm run db:migrate` y repetir. Verificar las 14 entradas, la ausencia de privilegios residuales, `npm run test:unit`, `npm run test:integration:app` y `npm run test:e2e` en ambos perfiles. Mantener el transporte externo deshabilitado. No introducir secretos de migración en el servidor web.
+3. Emitir el dictamen sin editar la implementación. Registrar el resultado de las correcciones y cualquier hallazgo en `docs/REVIEW.md`. No cerrar, hacer commits ni iniciar Fase 4.
+
+### Entrega inicial de Fase 2.5 · histórico previo a la auditoría
+
+#### Alcance y decisiones
+
+- En `/cuenta/establecimientos/nuevo`, el titular confirmado registra la primera agenda y un establecimiento Free en revisión. El alta web, la membresía, la suscripción, la auditoría y el aviso cifrado al Admin comparten transacción. Límite técnico de 10 intentos por hora y cuenta. Sin destinatario se rechaza el alta. Con transporte deshabilitado solo se permite la prueba local.
+- `/admin/establecimientos` requiere MFA AAL2 y permite consultar métricas por estado, buscar, moderar, suspender, reactivar y asignar planes. `/admin/categorias` permite alta, edición y desactivación reversible. Las mutaciones controlan la versión de la fila y registran auditoría atómica.
+- P2 usa `0011_establishment_management.sql`. El dueño elige agenda en `/cuenta/establecimientos`. La reducción se efectúa tras el cierre con el primer lote elegible de `POST /api/internal/cron/plan-reductions` o por acción de Admin AAL2. Los detalles de bloqueo y la protección previa a créditos están en [DATABASE.md](DATABASE.md). Sin ventas, turnos, señas, directorio ni servicios de la Fase 3.
+- Interfaces «Bahía» en ambos temas. Sin nuevas dependencias. Para revisar también los archivos nuevos consultar `git status --short --untracked-files=all` además del diff. Las cuatro propuestas anteriores de `generated_images/` quedan fuera del alcance.
+
+#### Evidencia local y limitaciones
+
+- Pasaron TypeScript estricto, ESLint, `next build` standalone sin secretos y `git diff --check`.
+- Vitest unitario con configuración nativa, **148/151**, incluidas las **11/11** pruebas nuevas. Las tres fallas de `tests/unit/migrator.test.ts` se originan en `listen EPERM` del socket de `tsx`. Las tres comprobaciones equivalentes con `node --import tsx` pasaron por separado.
+- PostgreSQL 17.12 local. Se ensayó `0011` dos veces dentro de una transacción revertida. Se comprobaron permisos, índices de FK, alta y rollback por aviso inválido, aislamiento entre dos titulares, MFA, moderación con versión desactualizada, métricas, baja de categoría, elección de agenda, control de cupo, aplicación manual e interna, repetición y bloqueo ante una tabla de créditos simulada. Se usó `SET LOCAL ROLE` en transacciones de prueba con permisos transitorios y `session_user=postgres`. No se persistieron la migración, los registros de prueba ni los permisos. Falta verificar con las conexiones independientes del runtime y el migrador.
+- Servidor standalone con configuración sintética. Las cuatro páginas privadas dieron 307 al login sin caché, el cron sin autorización dio 401 y con BD indisponible dio 503 sin exponer información. Revisión visual con HTML de los componentes y datos simulados a 360, 390, 430 px y escritorio en ambos temas. Se verificó el foco de teclado del selector de plan.
+- **Bloqueos de entorno.** Las nueve suites de integración de aplicación se detuvieron en la validación de entorno antes de ejecutar los 44 casos, incluidos cinco nuevos. Faltan variables locales de runtime y migrador. Se enumeraron 22 pruebas E2E con pasos nuevos en los dos flujos de MFA. Chromium de Playwright fue bloqueado por macOS al abrir el puerto Mach. Sin validación E2E autenticada ni ensayos de concurrencia entre conexiones. No se habilitaron Resend ni un programador externo.
+
+### Entrega anterior de la Fase 2.4 — cerrada
 
 - **Fase:** `Fase 2.4` (Remediación focalizada de `2.4-H02` y `2.4-H04` de la segunda auditoría en [docs/REVIEW.md](REVIEW.md); los otros 6 hallazgos están aprobados)
 - **Estado.** Cierre aprobado por el desarrollador humano tras el dictamen favorable de Codex. Los ocho hallazgos quedaron resueltos. Se conserva la evidencia de la última entrega de Gemini.
@@ -161,9 +312,8 @@ Instaladas con `npm ci --ignore-scripts` (versiones exactas en [package.json](..
     - `39` `test:integration:app` (`8` archivos; `+1` test en `tests/integration/notification-outbox.test.ts` validando `2.4-H02` y `2.4-H04` contra PostgreSQL 17 real: recuperación post-renovación a `pending`, cancelación + purga OTP por `expiresAt`, `dead_letter` + revisión manual por ventana de 24 h, renovación real con espera de 2,2 s y 1 envío único, y escenario de 32 s con re-reclamo real, 2 intentos HTTP con misma `Idempotency-Key` y despacho del mensaje posterior).
     - `3` `test:provider:guarantees`, `4` `test:recovery` y `22` `test:e2e` desktop + mobile.
 - **Limitaciones y riesgos pendientes:**
-  - Sin cambios respecto a la ronda anterior: entrega real externa y programador externo (`H-05`) permanecen deshabilitados (`EMAIL_TRANSPORT_MODE=disabled`), validador real de reserva en Fase 4, y pendientes arrastrados (`P2`, `R-01`, GitHub Actions remoto, Supabase Cloud, inventario MFA diferido, `2.3-L01`/`2.3-L02` y 4 avisos `moderate` solo en dev).
+  - Sin cambios respecto a la ronda anterior: entrega real externa y programador externo (`H-05`) permanecen deshabilitados (`EMAIL_TRANSPORT_MODE=disabled`), validador real de reserva en Fase 4, y pendientes arrastrados (`R-01`, GitHub Actions remoto, Supabase Cloud, inventario MFA diferido, `2.3-L01`/`2.3-L02` y 4 avisos `moderate` solo en dev).
 - **Áreas revisadas por Codex en la última ronda:** `src/modules/notifications/dispatcher.ts`, `src/modules/notifications/outbox.repo.ts`, `tests/unit/notifications-dispatcher.test.ts` y `tests/integration/notification-outbox.test.ts`.
-- **Siguiente fase.** Fase 2.5 pendiente de autorización. Incluye la interfaz de alta de establecimientos y el panel administrativo de moderación, categorías y planes. Ratificar [P2](PRODUCT.md) antes de implementar cambios de plan.
 
 ---
 
@@ -188,3 +338,14 @@ Instaladas con `npm ci --ignore-scripts` (versiones exactas en [package.json](..
 | 2026-12-17 | Codex → Humano | Dictamen favorable de la tercera auditoría de Fase 2.4. Ocho hallazgos resueltos. | Cierre aprobado |
 | 2026-12-17 | Humano → Codex y Gemini | Intercambio de roles aprobado bajo el protocolo V2. Codex asume dirección técnica e implementación y Gemini asume la auditoría independiente en las próximas entregas. | Vigente |
 | 2026-12-17 | Humano → Codex | Aprobación del cierre de Fase 2.4 y autorización del commit local sin push. La Fase 2.5 queda pendiente de autorización. | **Fase 2.4 cerrada** |
+| 2026-12-17 | Humano → Codex | Inicio autorizado de la Fase 2.5, con P2 y la identidad visual «Bahía» aprobadas. | En desarrollo |
+| 2026-12-17 | Codex → Gemini | Alta, moderación, categorías y planes en la base `d3f024b`. Validación parcial y pruebas pendientes detalladas en §7. | `READY_FOR_GEMINI_REVIEW` |
+| 2026-12-17 | Gemini → Codex / Humano | Auditoría de la Fase 2.5 registrada en [REVIEW.md](REVIEW.md). | Cierre no aprobado |
+| 2026-12-17 | Humano → Codex | Correcciones de 2.5 y desarrollo completo de Fase 3 sin revisiones intermedias. | Autorizado |
+| 2026-12-17 | Codex → Gemini | Revisión conjunta de remediación 2.5 y Fase 3, con evidencia y límites registrados en §7. | READY_FOR_GEMINI_REVIEW |
+| 2026-12-22 | Gemini → Humano | Reauditoría de las correcciones de 2.5, 3 y 4. Dictamen en [REVIEW.md](REVIEW.md). | Favorable, pendiente de aprobación humana |
+| 2026-12-22 | Humano → Codex y Gemini | Aprobada la operación por fase con revisión diferencial, reauditoría dirigida y entregas por repositorio. | Vigente según [AGENTS.md](../AGENTS.md) |
+| 2026-12-22 | Humano → Codex | Cierre local de 2.5, 3 y 4 y autorización de Fase 5 con sus requisitos previos. | Commit local autorizado |
+| 2026-12-22 | Codex → Gemini | Portal 5A sin seña y política P3 documentada. 5B queda pendiente por decisión del responsable. | READY_FOR_GEMINI_REVIEW |
+| 2026-12-22 | Gemini → Humano | Auditoría favorable de 5A y verificación del paquete de cierre de 2.5 a 4. | Pendiente de aprobación humana |
+| 2026-12-23 | Humano → Codex | Cierre aprobado del MVP 1A y continuidad hacia créditos de seña. | 5A cerrada |

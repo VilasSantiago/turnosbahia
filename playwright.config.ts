@@ -9,6 +9,9 @@ function ephemeralHex(bytes = 32): string {
   return crypto.randomBytes(bytes).toString("hex");
 }
 
+// El worker de pruebas lee solo el OTP sintético de su propio desafío en la cola local.
+if (!useExternalServer) process.env.ENCRYPTION_KEY ??= ephemeralHex(32);
+
 function requireDatabaseUrl(): string {
   const url = process.env.DATABASE_URL;
   if (!url) {
@@ -77,6 +80,7 @@ export default defineConfig({
             PORTAL_SESSION_SECRET:
               process.env.PORTAL_SESSION_SECRET ?? ephemeralHex(32),
             CRON_SECRET: process.env.CRON_SECRET ?? ephemeralHex(32),
+            ADMIN_NOTIFICATION_EMAIL: "admin@example.test",
           },
         },
       }),

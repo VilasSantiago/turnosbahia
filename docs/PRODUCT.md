@@ -45,17 +45,25 @@ Turnos Bahía monetiza **exclusivamente mediante suscripciones de planes pagos**
 | **Notificaciones por email (Resend)** | Sí (confirmación, cancelación y recordatorios) | Sí | Sí |
 | **Activación en MVP** | Automática tras aprobación Admin | Gestión manual por Admin (suscripción automática en post-MVP) | Gestión manual por Admin (suscripción automática en post-MVP) |
 
+**P1 ratificada el 22/12/2026.** Medir por creación en mes local. Online y manual consumen una unidad. Ausencia y cancelación del cliente la mantienen. La cancelación profesional antes del inicio y la expiración la liberan en el período original. Reprogramar conserva el consumo.
+
 > **Regla de cupo mensual:** Los límites se almacenan parametrizados en base de datos (`plans`) para ajustar fácilmente 10 vs. 15 o 30 vs. 50 sin desplegar cambios de código. El cómputo se evalúa por mes calendario en la zona horaria del establecimiento.
 
-### 3.1 Decisiones comerciales pendientes de ratificación
+### 3.1 P3 · Créditos por seña
 
-| ID y plazo | Propuesta para validar | Alternativa |
-|---|---|---|
-| P1 · antes de Fase 4 | Medir por creación en mes local. Online y manual consumen una unidad. Ausencia y cancelación del cliente la mantienen. Cancelación profesional y expiración la liberan en el período original. Reprogramar conserva el consumo. | Medir por fecha de atención o excluir carga manual, con reglas de traslado entre meses. |
-| P2 · antes de cambios de plan en Fase 2 | Aplicar bajas al cierre del período. Exigir selección de agenda activa, preservar turnos y obligaciones existentes, bloquear altas incompatibles y nuevos cobros. Respetar créditos pendientes mediante resolución acordada antes de la baja. | Diferir el cambio hasta regularizar agendas, compromisos de pago y créditos. |
-| P3 · antes de Fase 5B | Mantener cobertura total y alcance del establecimiento. Precisar cómo aplicar entre servicios y profesionales, si se restaura el vencimiento original al cancelar un canje, y cómo resolver suspensión o cierre. | Reemitir con nueva vigencia en casos aprobados, con trazabilidad al origen y sin dos créditos activos por el mismo derecho. |
+**Política comercial ratificada el 22/12/2026.** Un crédito cubre el 100 % de la próxima seña de cualquier servicio o profesional del mismo establecimiento, incluso si cambió el precio. Si el cliente cancela un canje dentro de la ventana permitida o cancela el profesional antes del inicio, se restituye el mismo derecho con su vencimiento original. No se reinician los 30 días. Si el cliente cancela fuera de ventana, el derecho se pierde. La suspensión o el cierre del establecimiento bloquean el canje y derivan el caso a revisión sin borrar el saldo.
 
-Estas propuestas requieren decisión humana antes del módulo indicado. No activar una variante por omisión.
+El responsable autorizó continuar hacia 5B el 23/12/2026. Queda pendiente la revisión jurídica descrita en el apartado 4.3. Ver [ADR-022](DECISIONS.md).
+
+### 3.2 P2 Reducción de plan
+
+**Aprobada el 17 de diciembre de 2026.** La reducción se aplica al cierre del período contratado. Hasta ese momento siguen vigentes las condiciones del plan actual.
+
+- Si hay más agendas activas de las que permite el plan de destino, el dueño elige cuál conservar activa. Tanto Free como Pro admiten una agenda.
+- Antes de concretar la reducción deben estar resueltos los créditos pendientes. Si falta resolver un crédito o elegir la agenda cuando corresponde, la reducción queda pendiente.
+- Al aplicar la reducción, las demás agendas dejan de admitir reservas nuevas, tanto en línea como manuales. Si el nuevo plan excluye señas, se desactivan y se eliminan sus valores configurados en todos los servicios. Volver a Ilimitado requiere configurarlas de nuevo. Se conservan las condiciones de los turnos anteriores.
+- Se conservan todos los turnos existentes, incluidos los futuros de las agendas deshabilitadas, y las obligaciones ya asumidas. Se guarda el historial de cada agenda para permitir una futura reactivación.
+
 ---
 
 ## 4. Reglas de negocio clave
@@ -75,12 +83,12 @@ Estas propuestas requieren decisión humana antes del módulo indicado. No activ
 - Cada establecimiento configura su ventana mínima de cancelación o reprogramación (ej. 12 o 24 horas).
 - **Cancelación del cliente dentro de ventana en un turno señado:**
   - **No hay reembolso monetario** (evita fricción impositiva y movimientos bancarios inversos).
-  - El sistema emite automáticamente un **código de crédito de seña** asociado al **DNI del cliente** y válido únicamente para el **mismo establecimiento/profesional**.
+  - El sistema emite automáticamente un **código de crédito de seña** asociado al **DNI del cliente** y válido únicamente para el **mismo establecimiento**.
   - **Vigencia obligatoria:** **30 días corridos** desde la fecha/hora de emisión del código.
   - **Cobertura total ante aumentos:** El código cubre el **100% del valor total de la próxima seña** en ese establecimiento, incluso si el profesional aumentó el precio o el valor de la seña durante esos 30 días.
   - **Acuerdo explícito obligatorio:** Esta condición debe mostrarse de forma clara y ser aceptada expresamente tanto por el profesional (al habilitar señas en su perfil) como por el cliente (en el flujo de reserva con seña y al recibir el código).
 - **Cancelación del cliente fuera de ventana:** El cliente pierde la seña y no se emite código de crédito (con advertencia explícita antes de confirmar).
-- **Cancelación iniciada por el profesional:** Si el turno estaba señado, **siempre** se emite el código de crédito por 30 días al cliente independientemente del horario y se notifica de inmediato.
+- **Cancelación iniciada por el profesional:** Solo se admite antes del inicio del turno. Una vez iniciado, se conserva el consumo y al finalizar se puede registrar asistencia o ausencia. En la fase de pagos, una cancelación profesional válida con seña abonada genera un crédito por 30 días y un aviso al cliente, incluso fuera de la ventana del cliente.
 - **Reprogramación:** Permitida dentro de la ventana horaria (límite inicial: 1 reprogramación por reserva), conservando la seña ya pagada.
 
 ### 4.4 Moderación y notificaciones
@@ -98,7 +106,7 @@ Estas propuestas requieren decisión humana antes del módulo indicado. No activ
 - Gestión de categorías y asignación manual de planes (`Free`, `Pro`, `Ilimitado`) con límites aplicados por servidor.
 - Perfil comercial público (`/slug`), catálogo de servicios (precio fijo u orientativo, duración y adicionales) y motor de agenda con **horarios cortados**, excepciones por fecha y bloqueos.
 - Directorio público con búsqueda y filtros (categoría, servicio, zona/barrio de Bahía Blanca).
-- Motor de reservas online con prevención transaccional de *double-booking* + **carga manual de turnos** por el profesional (*walk-ins* / WhatsApp).
+- Motor de reservas online con prevención transaccional de *double-booking* + **carga manual de turnos** por el profesional (*walk-ins* / WhatsApp). La carga manual puede usar el próximo horario libre sin la antelación mínima online. Quedan excluidos los horarios pasados.
 - Portal del cliente mediante DNI y correo verificado por OTP. Historial limitado a reservas vinculadas, reprogramación y cancelación sin seña. La gestión de staff desde el panel queda para post-MVP. No ofrecer públicamente prestaciones del plan aún no disponibles.
 - Recordatorios y avisos transaccionales por email vía Resend.
 

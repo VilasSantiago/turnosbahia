@@ -78,6 +78,55 @@
       "when": 1766022000000,
       "tag": "0010_notification_outbox_audit_fixes",
       "breakpoints": false
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1766023000000,
+      "tag": "0011_establishment_management",
+      "breakpoints": false
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1766024000000,
+      "tag": "0012_management_guards",
+      "breakpoints": false
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1766025000000,
+      "tag": "0013_catalog_and_schedule",
+      "breakpoints": false
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1766420000000,
+      "tag": "0014_market_and_bookings",
+      "breakpoints": false
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1766421000000,
+      "tag": "0015_booking_and_plan_guards",
+      "breakpoints": false
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1766422000000,
+      "tag": "0016_dni_portal",
+      "breakpoints": false
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1766423000000,
+      "tag": "0017_portal_email_privacy",
+      "breakpoints": false
     }
   ]
 }

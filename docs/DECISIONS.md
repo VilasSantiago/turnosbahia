@@ -159,3 +159,29 @@ Registro cronológico de las decisiones técnicas y comerciales aprobadas por el
   4. **Contrato de programador independiente (`H-05`):** exponer `POST /api/internal/cron/notifications` protegido con `CRON_SECRET` en tiempo constante (`SHA-256` + `timingSafeEqual`, `GET` → `405`, `no-store`) e incluir el ejecutor CLI local `src/db/run-notifications-worker.ts` (restringido fuera del runtime web por ESLint, `redirect: "manual"` y validación estricta de HTTP `200` + `application/json` + `ok: true` + contadores) para pruebas locales y como contrato idéntico para un programador externo o Supabase Cron (`pg_cron` + `pg_net`) en staging/producción, junto con `GET /api/admin/notifications/dead-letter` (solo `platform_admin` AAL2, respuesta saneada + métricas de antigüedad y cuota).
 - **Alternativas descartadas:** Instalar el SDK `resend` sin autorización previa; usar `after()` de Next.js en reemplazo del outbox (viola `AGENTS.md` §5); depender del cron de Vercel Hobby (limitado a 1 ejecución diaria).
 - **Limitaciones pendientes:** La entrega real de correos externos y la activación del programador externo (p. ej. Supabase Cron) permanecen deshabilitadas (`EMAIL_TRANSPORT_MODE=disabled`) hasta contar con credenciales autorizadas y entorno staging/productivo.
+
+---
+
+## ADR-019 — Identidad visual de Turnos Bahía
+
+**Aprobada el 2026-12-17.** Se adopta la propuesta D, «Bahía», para las interfaces públicas y de gestión. Combina la identidad local de Marea con la presentación de fechas y horarios de Pulso. La [guía visual](IDENTIDAD_VISUAL.md) conserva la maqueta y los criterios de aplicación. El alcance funcional de cada fase se mantiene.
+
+## ADR-020 — Cupo por creación y confirmación de turnos sin seña
+
+**P1 ratificada por el responsable del producto el 22/12/2026.** Cada alta online o manual consume una unidad del mes calendario de creación en el huso del local. Una ausencia o cancelación del cliente mantiene ese consumo. La cancelación profesional o expiración lo libera en el período original. Una reprogramación conservará ese mes cuando se habilite en 5A.
+
+El mes se persiste en la reserva. Para planes con límite se serializa el recuento por establecimiento y se consulta un índice parcial dentro de la misma transacción. Así se evita sincronizar un contador separado. La exclusión GiST impide solapes incluso entre solicitudes con distintas horas de inicio. Reintentar con el mismo origen, identificador y contenido devuelve el comprobante original sin volver a encolar avisos.
+
+La confirmación y el recordatorio comparten la transacción de alta. Como valor inicial de implementación, el recordatorio se programa 24 horas antes si todavía queda más de un día. En los demás casos se encola solo la confirmación. La cancelación profesional invalida avisos pendientes y genera su propio aviso. La entrega externa sigue deshabilitada en desarrollo.
+
+## ADR-021 — Límites de cancelación profesional y de carga manual
+
+**Aprobadas el 22/12/2026.** La cancelación profesional solo es válida antes del inicio programado. Desde el inicio, el turno conserva su consumo P1 y al terminar se puede registrar asistencia o ausencia. Así se evita recuperar cupo por prestaciones ya iniciadas y emitir avisos retroactivos.
+
+La carga manual autorizada permite tomar el próximo horario libre aunque esté dentro de la antelación mínima online. No admite horarios pasados. Conserva las demás validaciones de disponibilidad, cupo y permisos. El servidor decide el canal y PostgreSQL vuelve a comprobar la regla al confirmar.
+
+## ADR-022 — Créditos P3 y límite de la Fase 5A
+
+**Decisión comercial del 22/12/2026.** El responsable ratificó P3 con alcance por establecimiento y vencimiento original. Ver [Producto $3.1](PRODUCT.md#31-p3--créditos-por-seña). Un canje cancelado con derecho a restitución no genera un nuevo período ni un segundo saldo. La suspensión o cierre requieren revisión y preservan el saldo.
+
+La entrega actual se limita a 5A, sin señas, créditos ni pagos. El inicio de 5B espera revisión jurídica de las condiciones, excepciones y consentimiento y la autorización del responsable.

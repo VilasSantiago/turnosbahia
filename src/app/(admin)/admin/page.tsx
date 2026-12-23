@@ -123,6 +123,9 @@ export default async function AdminPage() {
               {actor.aal.toUpperCase()}
             </span>
           </p>
+          <Link href="/admin/establecimientos" className="inline-flex min-h-11 items-center rounded-xl bg-[#2454EE] px-5 font-semibold text-white hover:underline">
+            Gestionar establecimientos
+          </Link>
         </section>
 
         <section

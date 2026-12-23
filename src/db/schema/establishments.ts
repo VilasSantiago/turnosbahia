@@ -132,6 +132,11 @@ export const establishmentSubscriptions = pgTable(
       .notNull()
       .defaultNow(),
     currentPeriodEnd: timestamp("current_period_end", { withTimezone: true }),
+    pendingPlanId: bigint("pending_plan_id", { mode: "bigint" })
+      .references(() => plans.id, { onDelete: "restrict" }),
+    pendingRequestId: uuid("pending_request_id"),
+    pendingRequestedBy: uuid("pending_requested_by").references(() => profiles.id, { onDelete: "restrict" }),
+    pendingProfessionalId: bigint("pending_professional_id", { mode: "bigint" }),
     assignedBy: uuid("assigned_by").references(() => profiles.id, {
       onDelete: "restrict",
     }),
@@ -142,7 +147,28 @@ export const establishmentSubscriptions = pgTable(
       .notNull()
       .defaultNow(),
   },
-  (table) => [index("establishment_subscriptions_plan_id_idx").on(table.planId)],
+  (table) => [
+    index("establishment_subscriptions_plan_id_idx").on(table.planId),
+    index("subscriptions_due_idx").on(table.currentPeriodEnd, table.id)
+      .where(sql`${table.pendingPlanId} is not null`),
+    index("subscriptions_pending_plan_idx").on(table.pendingPlanId)
+      .where(sql`${table.pendingPlanId} is not null`),
+    index("subscriptions_pending_admin_idx").on(table.pendingRequestedBy)
+      .where(sql`${table.pendingRequestedBy} is not null`),
+    index("subscriptions_pending_agenda_idx").on(table.establishmentId, table.pendingProfessionalId)
+      .where(sql`${table.pendingProfessionalId} is not null`),
+    foreignKey({
+      name: "subscription_pending_agenda_fk",
+      columns: [table.establishmentId, table.pendingProfessionalId],
+      foreignColumns: [professionals.establishmentId, professionals.id],
+    }).onDelete("restrict"),
+    check("subscription_pending_consistency", sql`
+      (${table.pendingPlanId} is null and ${table.pendingRequestId} is null
+        and ${table.pendingRequestedBy} is null and ${table.pendingProfessionalId} is null)
+      or (${table.pendingPlanId} is not null and ${table.pendingPlanId} <> ${table.planId}
+        and ${table.pendingRequestId} is not null and ${table.pendingRequestedBy} is not null
+        and ${table.currentPeriodEnd} is not null)`),
+  ],
 );
 
 export const professionals = pgTable(

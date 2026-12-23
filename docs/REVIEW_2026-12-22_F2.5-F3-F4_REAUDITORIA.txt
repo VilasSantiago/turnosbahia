@@ -1,0 +1,110 @@
+================================================================================
+TURNOS BAHIA — RESUMEN DE RE-AUDITORIA Y DICTAMEN DE CIERRE (FASES 2.5, 3 Y 4)
+================================================================================
+Fecha:           2026-12-22
+Alcance:         Remediaciones F4-H01, F4-H02, F3-M01, F4-M01 + migracion 0015 + intermitencia outbox
+Commit base:     d3f024b (Fase 2.4)
+Implementador:   Codex (GPT)
+Auditor:         Antigravity (Gemini)
+Informe formal:  docs/REVIEW.md
+Dictamen:        APROBACION TECNICA FAVORABLE PARA EL CIERRE LOCAL DE FASES 2.5, 3 Y 4
+                 (sujeto a aprobacion humana; 0 CRITICAL, 0 HIGH, 0 MEDIUM abiertos)
+
+--------------------------------------------------------------------------------
+1. VERIFICACION DE REMEDIACIONES AUDITADAS
+--------------------------------------------------------------------------------
+[RESUELTO] F4-H01 (HIGH)   - Cancelacion profesional retroactiva / evasion de cupo P1.
+                             * 0015_booking_and_plan_guards.sql exige starts_at > clock_timestamp()
+                               en private.finish_booking (TB409) y en private.guard_booking_snapshot
+                               (23514, + NEW.cancelled_at < OLD.starts_at).
+                             * private.notice_is_current descarta booking_cancelled retroactivos.
+                             * calendar.ts (canCancel) y calendar.tsx ocultan "Cancelar turno"
+                               desde el inicio del turno y muestran aviso "En curso...".
+                             * Verificado en bookings.test.ts (en curso y finalizado, owner/staff/SQL).
+
+[RESUELTO] F4-H02 (HIGH)   - Compuerta Playwright E2E (catalog-flow.ts:100-104).
+                             * Espera explicita de URL ([?&]cliente=...) y visibilidad de
+                               "Notas privadas" antes de owner.reload(), sin pausas fijas ni retries.
+                             * npm run test:e2e -- --retries=0: 22/22 PASADOS en desktop y mobile
+                               (incluye flujo completo de catalogo/clientes/agenda retenida y MFA).
+
+[RESUELTO] F3-M01 (MEDIUM) - Residuo services.deposit_enabled tras reduccion P2.
+                             * 0015 limpia deposit_enabled/deposit_type/deposit_value dentro de
+                               private.apply_due_plan_reductions (bajo tb:est) y reparo residuos
+                               previos (0 servicios residuales comprobados en PostgreSQL 17).
+                             * Verificado en management.test.ts para Free y Pro, edicion de
+                               price_override y re-ascenso a Ilimitado sin reactivacion silenciosa.
+
+[RESUELTO] F4-M01 (MEDIUM) - Carga manual (manual_walkin, RF-14) bloqueada por aviso minimo online.
+                             * 0015 (private.reserve_slot) aplica min_booking_notice_minutes solo a
+                               source='online' y exige t >= stamp en ambos canales.
+                             * market.ts y reservation.tsx pasan "manual_walkin" (notice: 0) en panel.
+                             * Verificado en tests unitarios y de integracion (bookings.test.ts).
+
+--------------------------------------------------------------------------------
+2. DIAGNOSTICO DE INTERMITENCIA DEL OUTBOX (SIN DEFECTO EN CODIGO DE PRODUCCION)
+--------------------------------------------------------------------------------
+- Causa raiz confirmada en PostgreSQL 17:
+  Contaminacion entre suites en la BD local persistente. Playwright E2E crea locales con
+  EMAIL_TRANSPORT_MODE=disabled, dejando filas pending de admin_establishment_pending
+  (priority=30, expected_booking_version IS NULL) cifradas con clave de E2E (6 filas observadas
+  en dead_letter con ENVELOPE_DECRYPTION_FAILED, mas 1 fila pending PROVIDER_QUOTA_EXCEEDED de
+  m06:quota:429). Cuando notification-outbox.test.ts:1516 reclama limit=5 sin onlyId, corruptOtp
+  (priority=10) + 4 filas antiguas de E2E consumen los 5 cupos antes de validInMixed (#6).
+  En la segunda corrida esas filas ya pasaron a dead_letter y pasa en verde (7/7 verificado).
+- Impacto:
+  Nulo en produccion y en CI (CI usa BD efimera limpia y corre integracion antes de E2E).
+- Clasificacion:
+  Deuda menor no bloqueante F4-L03 (LOW): limpiar avisos sinteticos pendientes al finalizar E2E
+  y m06:quota:429 o acotar el lote de prueba.
+
+--------------------------------------------------------------------------------
+3. DEUDA TECNICA OPCIONAL ABIERTA (LOW — NO BLOQUEANTE)
+--------------------------------------------------------------------------------
+- 2.5-L02: @font-face en src/components/management/bahia.css:3 acoplado a ruta interna next-devtools.
+- F4-L01:  SET LOCAL statement_timeout='5s' en lecturas publicas + automatizar carga manual en E2E.
+- F4-L02:  Aumentar boton .bh-theme (bahia.css:63) de 42x42 px a 44x44 px.
+- F4-L03:  Aislamiento de filas pending en notification_outbox entre E2E e integracion en BD local.
+
+--------------------------------------------------------------------------------
+4. TESTS Y VALIDACIONES EJECUTADAS EN ESTA RE-AUDITORIA
+--------------------------------------------------------------------------------
+PASADOS (0 FALLOS):
+- package.json / package-lock.json: sin cambios (0 dependencias nuevas).
+- Migraciones 0012-0014:           intactas (sin editar).
+- npm run typecheck:               OK (0 errores).
+- npm run lint:                    OK (0 errores).
+- git diff --check:                OK (limpio).
+- npm run test:unit:               198/198 PASADOS (26 archivos, incluida migrator.test.ts).
+- npm run db:migrate (x2):         OK, idempotente (16 migraciones 0000-0015).
+- Auditoria SQL 0015:              OK — 5 funciones actualizadas con owner=turnosbahia_migrator,
+                                   search_path="", SECURITY DEFINER y ACLs preservados; 0 servicios
+                                   con deposit_enabled=true en planes sin sena.
+- Integracion focalizada:          26/26 PASADOS:
+                                   * notification-outbox.test.ts: 7/7
+                                   * bookings.test.ts:            9/9
+                                   * management.test.ts:          10/10
+- npm run build (standalone):      OK (+ copia .next/static).
+- npm run test:e2e -- --retries=0: 22/22 PASADOS (desktop-chromium y mobile-chromium, 1.0 min).
+
+FALLIDOS:
+- Ninguno (0).
+
+--------------------------------------------------------------------------------
+5. INDICACIONES PROXIMAS A DESARROLLAR
+--------------------------------------------------------------------------------
+PASO 1 — Cierre de Fases 2.5, 3 y 4 (previa aprobacion humana):
+  1. Actualizar docs/STATUS.md marcando Fases 2.5, 3 y 4 como cerradas y consolidar
+     documentacion afectada si corresponde.
+  2. Verificar inventario Git:
+     - Excluir generated_images/ (4 PNG fuera de alcance).
+     - Definir con el desarrollador si los .txt de auditoria (docs/REVIEW_*.txt) se
+       versionan en Git o se ignoran en .gitignore.
+  3. Ejecutar commit local consolidado SOLO tras autorizacion explicita humana (sin push ni deploy).
+
+PASO 2 — Siguiente fase del roadmap (solo tras autorizacion explicita humana):
+  - Fase 5A: Portal de clientes por DNI + correo verificado por OTP (/mi-turno),
+    sesion efimera HttpOnly, historial limitado a reservas vinculadas, reprogramacion
+    y cancelacion sin sena. Mantener senas y creditos deshabilitados hasta Fase 5B/6
+    (con decision humana pendiente P3 antes de Fase 5B).
+================================================================================

@@ -35,6 +35,11 @@ function hasSupabaseAuthCookie(request: NextRequest): boolean {
  */
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  if (pathname==="/mi-turno" || pathname==="/api/portal") {
+    const response=NextResponse.next();
+    applyAuthNoCacheHeaders(response.headers);
+    return response;
+  }
   const isPrivateRoute = matchesPrefix(pathname, PRIVATE_ROUTE_PREFIXES);
   const isPrivateApiRoute = matchesPrefix(pathname, PRIVATE_API_ROUTE_PREFIXES);
   const isAuthRoute = matchesPrefix(pathname, AUTH_ROUTE_PREFIXES);

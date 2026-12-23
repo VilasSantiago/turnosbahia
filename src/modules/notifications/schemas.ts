@@ -52,6 +52,7 @@ export const notificationPayloadSchema = z.discriminatedUnion("type", [
   z
     .object({
       type: z.literal("booking_confirmed"),
+      reference: z.uuid().optional(),
       establishmentName: nonEmptyShortText(100),
       professionalName: nonEmptyShortText(100),
       serviceName: nonEmptyShortText(120),
@@ -100,6 +101,7 @@ export const notificationPayloadSchema = z.discriminatedUnion("type", [
   z
     .object({
       type: z.literal("client_dni_otp"),
+      operation: z.enum(["link","login","change"]).optional(),
       otpCode: z.string().trim().regex(/^[0-9]{4,10}$/),
       expiresInMinutes: z.number().int().min(1).max(30),
     })

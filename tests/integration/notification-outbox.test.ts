@@ -1,3 +1,5 @@
+import { validateNotice } from "@/modules/bookings/repo";
+import { fixtureBooking } from "./booking-fixture";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { sql } from "drizzle-orm";
@@ -608,7 +610,7 @@ describe("Fase 2.4 — Transactional Outbox (notification_outbox), Resend HTTP, 
       idempotencyKey: `prio:rem:${nowMs}`,
       recipientEmail: "cliente.rem@example.com",
       establishmentId: est.establishmentId,
-      bookingId: 1001n,
+      bookingId: await fixtureBooking(migratorSql!,est.establishmentId,2),
       expectedBookingVersion: 1,
       expiresAt: new Date(nowMs + 3_600_000),
       encryption: encryptionConfig,
@@ -704,12 +706,13 @@ describe("Fase 2.4 — Transactional Outbox (notification_outbox), Resend HTTP, 
     expect(transportCalledForStale).toBe(0);
 
     // 4. Cancelación transaccional de recordatorios pendientes (`cancelPendingNotifications`)
+    const cancelledBooking = await fixtureBooking(migratorSql!,est.establishmentId,6);
     const remCancel = await enqueueNotification(runtimeDb, {
       actorUserId: owner.id,
       idempotencyKey: `cancel:rem:${nowMs}`,
       recipientEmail: "cliente.cancel@example.com",
       establishmentId: est.establishmentId,
-      bookingId: 2002n,
+      bookingId: cancelledBooking,
       expectedBookingVersion: 1,
       scheduledFor: new Date(nowMs + 1_800_000),
       expiresAt: new Date(nowMs + 3_600_000),
@@ -725,7 +728,7 @@ describe("Fase 2.4 — Transactional Outbox (notification_outbox), Resend HTTP, 
     const cancelledCount = await cancelPendingNotifications(runtimeDb, {
       actorUserId: owner.id,
       establishmentId: est.establishmentId,
-      bookingId: 2002n,
+      bookingId: cancelledBooking,
       types: ["booking_reminder"],
       reasonCode: "BOOKING_CANCELLED",
     });
@@ -862,7 +865,7 @@ describe("Fase 2.4 — Transactional Outbox (notification_outbox), Resend HTTP, 
       idempotencyKey: `m06:rem:obs:${ts}`,
       recipientEmail: "rem.obsoleto@example.com",
       establishmentId: est.establishmentId,
-      bookingId: 3003n,
+      bookingId: await fixtureBooking(migratorSql!,est.establishmentId,3),
       expectedBookingVersion: 1,
       expiresAt: new Date(Date.now() + 350),
       encryption: encryptionConfig,
@@ -1618,7 +1621,7 @@ describe("Fase 2.4 — Transactional Outbox (notification_outbox), Resend HTTP, 
     });
 
     // 3. 2.4-M02 + 2.4-M04: recorrido real CLI -> POST /api/internal/cron/notifications habilitado -> transporte local
-    //    - Recordatorio con expectedBookingVersion NO se envía por el cron sin validador
+    //    - El cron con validador real cancela el recordatorio cuya versión ya no coincide
     //    - Aviso al administrador SÍ se envía por el cron
     //    - Con validador simulado: versión obsoleta se cancela y versión vigente se envía
     const versionedRem = await enqueueNotification(runtimeDb, {
@@ -1626,7 +1629,7 @@ describe("Fase 2.4 — Transactional Outbox (notification_outbox), Resend HTTP, 
       idempotencyKey: `m02:cron:rem:${ts}`,
       recipientEmail: "rem.versioned@example.com",
       establishmentId: est.establishmentId,
-      bookingId: 8001n,
+      bookingId: await fixtureBooking(migratorSql!,est.establishmentId,4),
       expectedBookingVersion: 2,
       expiresAt: new Date(Date.now() + 3_600_000),
       encryption: encryptionConfig,
@@ -1717,7 +1720,7 @@ describe("Fase 2.4 — Transactional Outbox (notification_outbox), Resend HTTP, 
       }
     }
 
-    // El aviso admin SÍ se envió, pero el recordatorio con versión de reserva quedó sin reclamar (0 intentos)
+    // El aviso admin SÍ se envió, y el validador real descartó la versión obsoleta
     const [adminNoticeAfter] = await migratorSql!<{ status: string }[]>`
       SELECT status FROM public.notification_outbox WHERE id = ${adminNotice.id.toString()}::bigint
     `;
@@ -1728,36 +1731,19 @@ describe("Fase 2.4 — Transactional Outbox (notification_outbox), Resend HTTP, 
     >`
       SELECT status, attempts FROM public.notification_outbox WHERE id = ${versionedRem.id.toString()}::bigint
     `;
-    expect(versionedRemAfterCron).toEqual({ status: "pending", attempts: 0 });
+    expect(versionedRemAfterCron?.status).toBe("cancelled");
     expect(
       mockCalls.some((c) => c.idempotencyKey === `m02:cron:rem:${ts}`),
     ).toBe(false);
 
-    // Ahora con validador simulado: versión obsoleta -> cancelado (0 HTTP)
-    const obsoleteRes = await processNotificationOutboxBatch(runtimeDb, {
-      transport: liveTransport,
-      appUrl: runtimeEnv.APP_URL,
-      encryption: encryptionConfig,
-      onlyId: versionedRem.id,
-      preSendValidator: async () => ({
-        proceed: false,
-        reasonCode: "SUPERSEDED_BOOKING_VERSION",
-        reasonSummary: "Versión de reserva desactualizada.",
-      }),
-    });
-    expect(obsoleteRes.cancelled).toBe(1);
-    expect(
-      mockCalls.some((c) => c.idempotencyKey === `m02:cron:rem:${ts}`),
-    ).toBe(false);
-
-    // Con validador simulado: versión vigente -> enviado (1 HTTP)
+    // Con validador real: versión vigente -> enviado (1 HTTP)
     const currentRem = await enqueueNotification(runtimeDb, {
       actorUserId: owner.id,
       idempotencyKey: `m02:cron:rem:current:${ts}`,
       recipientEmail: "rem.current@example.com",
       establishmentId: est.establishmentId,
-      bookingId: 8002n,
-      expectedBookingVersion: 3,
+      bookingId: await fixtureBooking(migratorSql!,est.establishmentId,5),
+      expectedBookingVersion: 1,
       expiresAt: new Date(Date.now() + 3_600_000),
       encryption: encryptionConfig,
       payload: {
@@ -1774,8 +1760,11 @@ describe("Fase 2.4 — Transactional Outbox (notification_outbox), Resend HTTP, 
       encryption: encryptionConfig,
       onlyId: currentRem.id,
       preSendValidator: async (item) => {
-        expect(item.expectedBookingVersion).toBe(3);
-        return { proceed: true };
+        expect(item.expectedBookingVersion).toBe(1);
+        const validate=validateNotice(runtimeDb);
+        expect(await validate({...item,bookingId:null,expectedBookingVersion:null})).toMatchObject({proceed:false});
+        expect(await validate({...item,expectedBookingVersion:null})).toMatchObject({proceed:false});
+        return validate(item);
       },
     });
     expect(currentRes.sent).toBe(1);

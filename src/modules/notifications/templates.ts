@@ -102,6 +102,7 @@ export function renderNotificationEmail(
       if (payload.addressLabel) {
         body.push(`Dirección: ${escapeHtml(payload.addressLabel)}.`);
       }
+      if (payload.reference) body.push(`Código de reserva para vincular el turno: <strong>${escapeHtml(payload.reference)}</strong>.`);
       body.push(
         `Podés consultar, reprogramar o cancelar tu turno en <a href="${safePortalUrl}">${safePortalUrl}</a>.`,
       );
@@ -111,6 +112,7 @@ export function renderNotificationEmail(
         `Profesional: ${payload.professionalName}`,
         `Fecha y hora: ${payload.startsAtLocalLabel}`,
         ...(payload.addressLabel ? [`Dirección: ${payload.addressLabel}`] : []),
+        ...(payload.reference ? [`Código de reserva: ${payload.reference}`] : []),
         `Gestioná tu turno: ${baseUrl}/mi-turno`,
       ].join("\n");
       return { subject, html: wrapHtmlLayout("Turno confirmado", body), text };
@@ -196,13 +198,17 @@ export function renderNotificationEmail(
     }
 
     case "client_dni_otp": {
+      const instruction = payload.operation === "change" ? "Confirmá el cambio de correo solo si lo pediste. Se necesitan los códigos de ambos buzones." :
+        payload.operation === "link" ? "Usá el código para vincular la reserva a tu historial." :
+        "Usá este código de un solo uso para consultar tus turnos.";
       const subject = "Tu código de verificación de Turnos Bahía";
       const html = wrapHtmlLayout("Código de verificación", [
-        "Usá el siguiente código de un solo uso para consultar tus turnos y créditos:",
+        instruction,
         `<strong style="font-size:22px;letter-spacing:4px;">${escapeHtml(payload.otpCode)}</strong>`,
         `Vence en <strong>${payload.expiresInMinutes} minutos</strong>. No lo compartas con nadie.`,
       ]);
       const text = [
+        instruction,
         `Tu código de verificación de Turnos Bahía es: ${payload.otpCode}`,
         `Vence en ${payload.expiresInMinutes} minutos. No lo compartas con nadie.`,
       ].join("\n");

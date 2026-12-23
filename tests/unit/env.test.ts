@@ -4,6 +4,11 @@ import { parseMigrationEnv } from "@/lib/env.migration";
 import { TEST_MIGRATION_ENV, TEST_UNIT_ENV } from "../setup/unit-env";
 
 describe("parseRuntimeEnv (fail-fast y separación H-02)", () => {
+  it("normaliza el dominio de prueba de los avisos de alta", () => {
+    const env = parseRuntimeEnv({ ...TEST_UNIT_ENV, ADMIN_NOTIFICATION_EMAIL: " Admin@Example.TEST " });
+    expect(env.ADMIN_NOTIFICATION_EMAIL).toBe("admin@example.test");
+  });
+
   it("valida configuración runtime completa sin requerir DATABASE_MIGRATION_URL", () => {
     const parsed = parseRuntimeEnv({ ...TEST_UNIT_ENV });
 

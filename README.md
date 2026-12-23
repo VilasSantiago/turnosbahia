@@ -2,7 +2,7 @@
 
 Plataforma web comercial **SaaS B2B2C + Marketplace local** para la gestión y reserva online de turnos de servicios, con lanzamiento inicial en **Bahía Blanca, Argentina** y arquitectura geográficamente agnóstica preparada para expansión.
 
-> **Fase 2.4 cerrada.** La cola de notificaciones está implementada y validada en local. El envío externo de correos y el programador externo siguen deshabilitados. Consultá [docs/STATUS.md](docs/STATUS.md) para ver el avance y las decisiones pendientes.
+> **MVP 1A cerrado el 23/12/2026.** Incluye directorio, agenda profesional, reservas web y manuales y gestión de turnos sin seña en `/mi-turno`. El envío externo de correos y el programador externo siguen pendientes. Ver [estado del proyecto](docs/STATUS.md).
 
 ---
 
@@ -27,6 +27,7 @@ Cada documento tiene responsabilidad única (sin duplicar definiciones):
 | [AGENTS.md](AGENTS.md) | Reglas persistentes, gobernanza y protocolo compartido entre Antigravity (Gemini) y Codex (GPT). |
 | [.agents/SKILLS.md](.agents/SKILLS.md) | Inventario auditado de skills locales (commits SHA, licencias y mitigaciones). |
 | [docs/PRODUCT.md](docs/PRODUCT.md) | Visión de producto, actores, planes comerciales, reglas de señas/créditos y alcance del MVP. |
+| [docs/IDENTIDAD_VISUAL.md](docs/IDENTIDAD_VISUAL.md) | Identidad «Bahía», maqueta de referencia y criterios de diseño en modo claro y oscuro. |
 | [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) | Requisitos funcionales (`RF-*`), no funcionales (`RNF-*`) y criterios de aceptación. |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Arquitectura modular, estructura de carpetas, algoritmo de disponibilidad, pagos, testing y despliegue. |
 | [docs/DATABASE.md](docs/DATABASE.md) | Modelo ER en PostgreSQL, constraints anti-*double-booking*, locks, índices y RLS multi-tenant. |
@@ -43,6 +44,15 @@ Cada documento tiene responsabilidad única (sin duplicar definiciones):
 - **Git:** `2.30+`
 - **Docker (Colima en Apple Silicon) + Supabase CLI (`3.6+`) + `psql` (`libpq`):** proveen PostgreSQL 17 local (`127.0.0.1:54322`) con `auth.users`, `auth.uid()` y `btree_gist`, Supabase Auth / GoTrue (`127.0.0.1:54321`) y Mailpit local (`127.0.0.1:54324`, exclusivo de desarrollo/CI para confirmación de correo y recuperación).
 - **Playwright Chromium:** requerido para `npm run test:e2e`.
+
+### Abrir una instalación local ya configurada
+
+Con Colima y Supabase activos, ejecutá `npm run dev` desde la raíz y abrí [http://localhost:3000](http://localhost:3000). Si ya hay un servidor de este proyecto en ese puerto, usá esa pestaña. Verificá la conexión a la base en [/api/health](http://localhost:3000/api/health).
+
+Para probar el panel, creá una cuenta con un correo de prueba y abrí el enlace de confirmación en [Mailpit local](http://127.0.0.1:54324) desde el mismo navegador. Mantené el mismo host que `APP_URL` durante el flujo.
+
+- Si aparece `startup.runtime_env_invalid`, revisá los nombres de los campos indicados en `.env.local`. El mensaje `Ready` puede aparecer antes de la validación. Conservá las claves entre reinicios y evitá repetir el bootstrap de roles, que cambia las contraseñas locales.
+- Si macOS rechaza el monitor nativo con `unable to start FSEvent stream`, usá `WATCHPACK_POLLING=true npm run dev` en esa terminal. Esta opción de desarrollo consume más recursos y está desactivada por defecto.
 
 ### Instalación controlada de dependencias
 
@@ -84,7 +94,7 @@ supabase start --exclude realtime,storage-api,imgproxy,postgrest,postgres-meta,s
   printf 'DATABASE_MIGRATION_URL=postgresql://turnosbahia_migrator:%s@127.0.0.1:54322/postgres\n' "$MIGRATOR_PWD" > .env.migration.local
 )
 
-# 3. Aplicar migraciones Drizzle idempotentes (0000..0010, incluidos el núcleo multi-tenant, RLS y la cola de notificaciones)
+# 3. Aplicar migraciones Drizzle idempotentes (0000..0017, incluidos RLS, la cola, la gestión de planes, el catálogo y la agenda)
 #    y bootstrap ADR-014 (FK física profiles.id -> auth.users.id en local)
 (set -a; source .env.migration.local; set +a; npm run db:migrate)
 psql -q "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f supabase/bootstrap/01-profiles-auth-fk.sql
@@ -92,9 +102,37 @@ psql -q "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f supabase/bo
 # 4. Consultar URL de Auth, clave publicable (`sb_publishable_*`) y Mailpit local (http://127.0.0.1:54324)
 supabase status
 
-# 5. Al terminar, liberar recursos locales
+# 5. Con la configuración completa, iniciar la web y mantener abierta la terminal
+npm run dev
+
+# 6. Solo al terminar, detener Next con Ctrl+C y liberar recursos locales
 supabase stop && colima stop
 ```
+
+### Alta y administración de establecimientos
+
+**Portal de clientes.** Abrí `/mi-turno` desde **Mis turnos**. Para vincular una reserva, ingresá DNI, correo de origen y el código de reserva del comprobante. Para consultar el historial ya vinculado, omití el código de reserva. El OTP se encola cifrado. Con el transporte desactivado no llega correo real y Mailpit solo cubre Supabase Auth. Las pruebas de 5A verifican la cola con datos sintéticos sin exponer códigos en la interfaz.
+
+Con las variables locales configuradas y las migraciones hasta `0017` aplicadas, iniciá sesión con una cuenta confirmada. En **Mi cuenta → Mis establecimientos → Sumá tu negocio** cargá la ficha y el nombre de la primera agenda. El alta crea un establecimiento en revisión con plan Free y encola el aviso en la misma transacción. El titular puede seguir el estado desde esa sección.
+
+Para pruebas locales, usá `ADMIN_NOTIFICATION_EMAIL=admin@example.test` y `EMAIL_TRANSPORT_MODE=disabled`. El aviso queda en la cola. En un entorno público, el alta requiere un destinatario operativo y transporte Resend. No habilitar altas reales antes de validar entrega y recuperación del programador.
+
+En **Panel de administración → Gestionar establecimientos**, un administrador con MFA puede filtrar, revisar fichas, aprobar, rechazar, suspender, reactivar y asignar planes. Desde **Categorías** puede modificar el catálogo y desactivar rubros sin perder referencias.
+
+Los ascensos son inmediatos. Para reducir el plan se respeta el fin del período vigente. Si falta o ya venció, el administrador debe ingresar un cierre futuro en hora argentina. Cuando hay varias agendas activas, el titular elige una en **Mis establecimientos**. Al vencer el período, el administrador puede usar **Aplicar si venció el período**. El proceso automático independiente usa `POST /api/internal/cron/plan-reductions` sin cuerpo, con `Authorization: Bearer <CRON_SECRET>`. Procesa hasta 20 solicitudes elegibles por ejecución. El programador externo sigue pendiente.
+
+### Configurar y consultar una agenda
+
+1. Desde **Mis establecimientos → Servicios y agenda**, elegí un profesional. Creá un servicio y, si corresponde, sus adicionales. El servicio se asigna a esa agenda. Para ofrecerlo en otra, seleccioná al profesional y editá la asignación. Los precios se expresan en ARS. Una seña configurada en un local aprobado con plan Ilimitado activo solo se muestra como estimación.
+2. En **Horarios**, agregá una franja por cada tramo de atención. Para trabajar de 9 a 13 y de 16 a 20, cargá dos franjas. Un horario especial reemplaza al semanal para esa fecha. Un bloqueo resta únicamente el tramo indicado. El personal accede por **Mi agenda** y gestiona sus propios horarios, excepciones y bloqueos.
+3. En **Disponibilidad**, elegí fecha, servicio y adicionales. La consulta muestra precio, duración, margen y horas de inicio posibles en la zona del establecimiento. La vista previa es privada y no genera reservas ni cobros.
+
+### Reservar sin seña
+
+1. Usá un establecimiento aprobado con plan activo, un servicio asignado y al menos una franja futura. Abrí `/` o `/<slug>` en el mismo origen configurado en `APP_URL`. En desarrollo podés usar [localhost](http://localhost:3000).
+2. Elegí un servicio, profesional, fecha y adicionales. Consultá horarios y completá el turno con datos de prueba. Si dos personas eligen el mismo horario, solo una obtiene la confirmación. Ante un corte de conexión repetí la solicitud sin cambiar los datos.
+3. En **Servicios y agenda → Calendario** podés consultar el día o los siete días desde la fecha elegida, registrar un turno manual, cancelar y marcar asistencia o ausencia tras su finalización. El dueño también dispone de **Clientes** para historial, notas y bloqueo de nuevas reservas.
+4. El correo queda en la cola cifrada con el transporte local deshabilitado. Las cuentas y locales de las pruebas no son un catálogo de demostración. Los ensayos de Fase 4 suspenden sus locales al terminar.
 
 ### Comandos principales
 

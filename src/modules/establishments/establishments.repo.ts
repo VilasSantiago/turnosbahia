@@ -14,6 +14,8 @@ import {
   type ProfessionalRow,
 } from "@/db/schema/establishments";
 import { plans, type PlanCode } from "@/db/schema/plans";
+import { categories } from "@/db/schema/categories";
+import { enqueueNotificationInTransaction, type NotificationEncryptionConfig } from "@/modules/notifications/outbox.repo";
 import {
   assignStaffMemberSchema,
   createEstablishmentSchema,
@@ -46,6 +48,7 @@ export interface CreatedEstablishmentSummary {
   readonly professionalPublicId: string;
   readonly membershipId: bigint;
   readonly subscriptionId: bigint;
+  readonly notificationId?: bigint;
 }
 
 export interface MyEstablishmentSummary {
@@ -57,6 +60,10 @@ export interface MyEstablishmentSummary {
   readonly role: EstablishmentMemberRole;
   readonly professionalId: bigint | null;
   readonly planCode: PlanCode;
+  readonly requestId: string | null;
+  readonly futurePlan: PlanCode | null;
+  readonly periodEnd: Date | null;
+  readonly retainedId: bigint | null;
 }
 
 /**
@@ -70,6 +77,11 @@ export async function createEstablishmentWithOwner<
   params: {
     actor: AccountIdentity;
     input: CreateEstablishmentInput;
+    notice?: {
+      recipientEmail: string;
+      ownerDisplayName: string;
+      encryption: NotificationEncryptionConfig;
+    };
   },
 ): Promise<CreatedEstablishmentSummary> {
   if (params.actor.platformRole !== "user") {
@@ -116,8 +128,30 @@ export async function createEstablishmentWithOwner<
         );
       }
 
+      const establishmentId = BigInt(String(row.establishment_id));
+      let notificationId: bigint | undefined;
+      if (params.notice) {
+        const [category] = await tx.select({ name: categories.name }).from(categories)
+          .where(eq(categories.id, parsed.categoryId));
+        if (!category) throw new TenantAccessError();
+        const queued = await enqueueNotificationInTransaction(tx, {
+          establishmentId,
+          idempotencyKey: `admin.pending:${row.establishment_public_id}`,
+          recipientEmail: params.notice.recipientEmail,
+          encryption: params.notice.encryption,
+          payload: {
+            type: "admin_establishment_pending",
+            establishmentName: parsed.name, establishmentSlug: parsed.slug,
+            categoryName: category.name, city: parsed.city,
+            ownerDisplayName: params.notice.ownerDisplayName,
+          },
+        });
+        if (!queued.enqueued) throw new Error("No se registró el aviso de alta.");
+        notificationId = queued.id;
+      }
       return {
-        establishmentId: BigInt(String(row.establishment_id)),
+        establishmentId,
+        ...(notificationId ? { notificationId } : {}),
         establishmentPublicId: String(row.establishment_public_id),
         slug: String(row.establishment_slug),
         professionalId: BigInt(String(row.professional_id)),
@@ -155,6 +189,10 @@ export async function listMyEstablishments<
           role: establishmentMembers.role,
           professionalId: establishmentMembers.professionalId,
           planCode: plans.code,
+          requestId: establishmentSubscriptions.pendingRequestId,
+          futurePlan: sql<PlanCode | null>`(select code from public.plans where id = ${establishmentSubscriptions.pendingPlanId})`,
+          periodEnd: establishmentSubscriptions.currentPeriodEnd,
+          retainedId: establishmentSubscriptions.pendingProfessionalId,
         })
         .from(establishmentMembers)
         .innerJoin(

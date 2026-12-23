@@ -36,6 +36,7 @@ export async function runWithActorContext<
   fn: (
     tx: Parameters<Parameters<PostgresJsDatabase<TSchema>["transaction"]>[0]>[0],
   ) => Promise<TResult>,
+  readSnapshot = false,
 ): Promise<TResult> {
   if (!UUID_REGEX.test(context.userId)) {
     throw new Error("userId inválido para contexto transaccional");
@@ -64,7 +65,7 @@ export async function runWithActorContext<
     );
 
     return fn(tx);
-  });
+  }, readSnapshot ? { isolationLevel: "repeatable read", accessMode: "read only" } : undefined);
 }
 
 /**
@@ -108,16 +109,13 @@ export async function runWithPortalContext<
   });
 }
 
-/**
- * Ejecuta una transacción breve bajo el ámbito local de worker de notificaciones
- * (`app.worker_scope = 'notification_dispatcher'`), limpiando explícitamente
- * cualquier identidad de usuario o portal. Jamás mantener abierta durante HTTP.
- */
-export async function runWithNotificationWorkerContext<
+// El ámbito solo existe dentro de la transacción. No mantenerla durante operaciones HTTP.
+async function runWithWorkerContext<
   TSchema extends Record<string, unknown>,
   TResult,
 >(
   db: PostgresJsDatabase<TSchema>,
+  scope: "notification_dispatcher" | "plan_reductions_cron",
   fn: (
     tx: Parameters<Parameters<PostgresJsDatabase<TSchema>["transaction"]>[0]>[0],
   ) => Promise<TResult>,
@@ -135,9 +133,33 @@ export async function runWithNotificationWorkerContext<
       sql`SELECT set_config('app.portal_identity_id', '', true)`,
     );
     await tx.execute(
-      sql`SELECT set_config('app.worker_scope', 'notification_dispatcher', true)`,
+      sql`SELECT set_config('app.worker_scope', ${scope}, true)`,
     );
 
     return fn(tx);
   });
+}
+
+export async function runWithNotificationWorkerContext<
+  TSchema extends Record<string, unknown>,
+  TResult,
+>(
+  db: PostgresJsDatabase<TSchema>,
+  fn: (
+    tx: Parameters<Parameters<PostgresJsDatabase<TSchema>["transaction"]>[0]>[0],
+  ) => Promise<TResult>,
+): Promise<TResult> {
+  return runWithWorkerContext(db, "notification_dispatcher", fn);
+}
+
+export async function runWithPlanReductionContext<
+  TSchema extends Record<string, unknown>,
+  TResult,
+>(
+  db: PostgresJsDatabase<TSchema>,
+  fn: (
+    tx: Parameters<Parameters<PostgresJsDatabase<TSchema>["transaction"]>[0]>[0],
+  ) => Promise<TResult>,
+): Promise<TResult> {
+  return runWithWorkerContext(db, "plan_reductions_cron", fn);
 }

@@ -3,6 +3,7 @@ import {
   bigint,
   boolean,
   check,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -13,6 +14,7 @@ import {
   unique,
   uuid,
 } from "drizzle-orm/pg-core";
+import { bookings } from "./bookings";
 import { establishments } from "@/db/schema/establishments";
 import type { EncryptedPayload } from "@/lib/crypto";
 
@@ -89,6 +91,9 @@ export const notificationOutbox = pgTable(
       .defaultNow(),
   },
   (table) => [
+    foreignKey({ name:"notification_booking_fk", columns:[table.establishmentId,table.bookingId],
+      foreignColumns:[bookings.establishmentId,bookings.id] }),
+    index("notification_booking_idx").on(table.establishmentId,table.bookingId),
     unique("notification_outbox_idempotency_key_key").on(table.idempotencyKey),
     check(
       "notification_outbox_status_check",

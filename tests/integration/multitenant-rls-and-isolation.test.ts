@@ -238,12 +238,15 @@ describe("Fase 2.3 — Esquema multi-tenant, FKs compuestas (H-03), CHECKs (M-05
           'is_establishment_owner',
           'current_actor_professional_id',
           'can_access_professional',
-          'create_establishment_with_owner'
+          'create_establishment_with_owner',
+          'change_plan',
+          'choose_retained_agenda',
+          'apply_due_plan_reductions'
         )
       ORDER BY p.proname
     `;
 
-    expect(fnRows).toHaveLength(5);
+    expect(fnRows).toHaveLength(8);
     for (const fn of fnRows) {
       expect(fn.owner, fn.proname).toBe("turnosbahia_migrator");
       expect(fn.secdef, fn.proname).toBe(true);

@@ -1,0 +1,18 @@
+.portal-layout {
+  display: grid;
+  gap: clamp(20px, 4vw, 52px);
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: clamp(16px, 4vw, 48px);
+}
+.portal-narrow { max-width: 640px; margin-inline: auto; }
+.portal-layout .bh-card, .portal-narrow .bh-card { padding: clamp(18px, 3vw, 32px); }
+.portal-layout fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.portal-layout h2 svg { color: var(--blue); }
+.portal-layout details > p { margin-bottom: 16px; }
+.portal-layout summary { min-height: 44px; }
+.portal-layout .bh-between, .portal-narrow .bh-between { flex-wrap: wrap; }
+@media (min-width: 780px) {
+  .portal-layout { grid-template-columns: minmax(0, 1.2fr) minmax(330px, 1fr); }
+  .portal-intro { padding-top: 14px; }
+}

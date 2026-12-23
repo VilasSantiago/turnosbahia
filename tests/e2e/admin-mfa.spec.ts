@@ -1,3 +1,4 @@
+import { exerciseCatalog } from "./catalog-flow";
 import crypto from "node:crypto";
 import { expect, test } from "@playwright/test";
 import {
@@ -106,10 +107,32 @@ test.describe("Fase 2.2 — MFA TOTP administrativo obligatorio, RBAC y auditor�
     expect(userApi.status()).toBe(403);
     expect(userApi.headers()["cache-control"] ?? "").toContain("no-store");
     expect((await userApi.json()).code).toBe("FORBIDDEN_ROLE");
+
+    await test.step("2.5 · alta de un titular y protección de enlaces reservados", async () => {
+      await page.goto("/admin/establecimientos");
+      await expect(page).toHaveURL(/\/cuenta/);
+      await page.getByRole("link", { name: "Mis establecimientos" }).click();
+      await page.getByRole("link", { name: "Sumá tu negocio" }).click();
+      await page.getByLabel("Nombre comercial").fill(`Estudio ${uid}`);
+      await page.getByRole("combobox", { name: "Categoría" }).selectOption({ label: "Barberías" });
+      const slug = page.getByLabel(/Enlace del establecimiento/);
+      await slug.fill("admin");
+      await page.getByRole("button", { name: "Enviar a revisión" }).click();
+      await expect(page.locator("form").getByRole("alert")).toContainText("reservado");
+      await expect(slug).toBeFocused();
+      await slug.fill(`estudio-${uid}`);
+      await page.getByRole("button", { name: "Cambiar tema claro u oscuro" }).click();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      await page.getByRole("button", { name: "Enviar a revisión" }).click();
+      await expect(page).toHaveURL(/\/cuenta\/establecimientos$/);
+      const created = page.getByRole("article").filter({ hasText: uid });
+      await expect(created).toContainText("En revisión");
+      await expect(created).toContainText("Plan Free");
+    });
   });
 
   test("flujo completo de platform_admin sintético: AAL1 bloqueado -> abandono QR + descarte explícito AAL1 -> enrolamiento TOTP -> AAL2 + respaldo -> reingreso TOTP -> recuperación por correo con desafío TOTP preservando MFA", async ({
-    page,
+    page, browser, baseURL,
   }) => {
     test.setTimeout(120_000);
 
@@ -267,6 +290,18 @@ test.describe("Fase 2.2 — MFA TOTP administrativo obligatorio, RBAC y auditor�
     );
     expect(adminOverflow).toBe(false);
 
+    await test.step("2.5 · gestión de categorías con segundo factor verificado", async () => {
+      await page.getByRole("link", { name: "Gestionar establecimientos" }).click();
+      await expect(page.getByRole("heading", { name: "Establecimientos", exact: true })).toBeVisible();
+      await page.getByRole("link", { name: "Categorías" }).click();
+      const create = page.locator("section").filter({ hasText: "Nueva categoría" });
+      await create.getByLabel("Nombre").fill(`Rubro ${uid}`);
+      await create.getByLabel("Enlace corto").fill(`rubro-${uid}`);
+      await create.getByRole("button", { name: "Crear categoría" }).click();
+      await expect(page.locator("summary").filter({ hasText: uid })).toContainText("Activa");
+      await page.goto("/admin", { waitUntil: "networkidle" });
+    });
+
     // HIGH-03: no existe botón de eliminar factor en la UI
     await expect(
       page.getByRole("button", { name: /eliminar|borrar|desvincular/i }),
@@ -375,6 +410,12 @@ test.describe("Fase 2.2 — MFA TOTP administrativo obligatorio, RBAC y auditor�
     const finalApi = await page.request.get("/api/admin/session");
     expect(finalApi.status()).toBe(200);
     expect((await finalApi.json()).actor.verifiedTotpFactorCount).toBe(2);
+
+    await test.step("2.5 y 3 · moderar, asignar plan, configurar agenda y conservar profesional", async () => {
+      const owner = await browser.newPage({ baseURL, viewport:page.viewportSize() });
+      try { await exerciseCatalog(page,owner,uid); }
+      finally { await owner.close(); }
+    });
 
     // 7. MEDIUM-02: recuperación real de contraseña por correo con MFA activo preservando ADR-015 y MFA
     await page.getByRole("button", { name: "Cerrar sesión" }).click();

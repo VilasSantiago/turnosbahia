@@ -1,0 +1,101 @@
+================================================================================
+TURNOS BAHIA — RESUMEN DE AUDITORIA INDEPENDIENTE (FASE 5A + COMMIT 012addd)
+================================================================================
+Fecha:           2026-12-22
+Alcance:         Fase 5A (Portal DNI + OTP, /mi-turno, /api/portal, 0016-0017, ADR-022)
+                 + verificacion del commit local pendiente 012addd (cierre Fases 2.5-4)
+Base:            012addd (pendiente de incorporar sobre main=d3f024b)
+Implementador:   Codex (GPT)
+Auditor:         Antigravity (Gemini)
+Informe formal:  docs/REVIEW.md
+Dictamen 5A:     APROBACION TECNICA FAVORABLE PARA EL CIERRE LOCAL DE LA FASE 5A
+                 (sujeto a aprobacion humana; 0 CRITICAL, 0 HIGH, 0 MEDIUM; 2 LOW opcionales)
+
+--------------------------------------------------------------------------------
+1. VERIFICACION DEL COMMIT LOCAL PENDIENTE (012addd)
+--------------------------------------------------------------------------------
+- Estado actual en .git/: PENDIENTE DE INCORPORAR.
+  main sigue en d3f024be02be28997e4a639af2b268367b2a7e01; 012addd aun no existe en el repo principal.
+- Paquete verificado: /tmp/turnos-cierre.KLU0mX2O/cierre.bundle
+  * git bundle verify: OK (012addd2c716ed8611f2326550706540c5d236b6, padre d3f024b).
+  * Mensaje: "feat: gestionar establecimientos, catalogo, agendas y reservas sin sena (fases 2.5 a 4)".
+  * Inventario: 77 archivos exactos de Fases 2.5-4 (0011-0015).
+  * Limpieza verificada: 0 secretos (.env*), 0 generated_images/, 0 docs/REVIEW_*.txt,
+    0 archivos de Fase 5A (0016/0017/mi-turno/portal).
+- Comando seguro de incorporacion (previa autorizacion humana, conserva intacta Fase 5A):
+    git fetch /tmp/turnos-cierre.KLU0mX2O/cierre.bundle HEAD && git reset --mixed 012addd
+
+--------------------------------------------------------------------------------
+2. LISTADO DE ERRORES / HALLAZGOS DE FASE 5A
+--------------------------------------------------------------------------------
+BLOQUEANTES (CRITICAL / HIGH / MEDIUM):
+- Ninguno (0).
+
+OBSERVACIONES OPCIONALES (LOW — NO BLOQUEANTES):
+1) 5A-L01 [LOW] — Indice exacto de booking_verified_pair y trigger para cancelled_by_client
+   - public.bookings(client_identity_id, client_dni_hash) se apoya en el indice parcial
+     portal_bookings(client_identity_id, ...). Suficiente hoy (client_identities no cambia
+     dni_hash ni se borra), pero figura en chequeos de FKs compuestas sin indice exacto.
+   - private.guard_booking_snapshot exige starts_at > clock_timestamp() en cancelled_by_professional,
+     mientras cancelled_by_client lo valida en private.portal_manage (seguro porque runtime no
+     tiene UPDATE directo en bookings; deseable igualarlo como defensa en profundidad futura).
+
+2) 5A-L02 [LOW] — Cookie Secure en HTTP local no-Chromium y sufijo DST en reprogramacion
+   - src/app/api/portal/route.ts:28 fija secure:true siempre (conforme a SECURITY.md s3.1; funciona
+     en Chromium sobre 127.0.0.1/localhost, pero Safari/WebKit en http://localhost la omitiria).
+   - src/app/mi-turno/page.tsx:47 no anade sufijo UTC en horas repetidas de husos con DST
+     (sin impacto en America/Argentina/Buenos_Aires).
+
+DEUDA LOW HEREDADA (NO BLOQUEANTE):
+- 2.5-L02 (fuente next-devtools), F4-L01 (timeout en lecturas publicas + E2E carga manual),
+  F4-L02 (.bh-theme 42px), F4-L03 (aislamiento de avisos pending entre E2E e integracion local).
+
+--------------------------------------------------------------------------------
+3. TESTS Y VALIDACIONES EJECUTADAS (AUDITORIA INDEPENDIENTE)
+--------------------------------------------------------------------------------
+PASADOS (0 FALLOS):
+- package.json / package-lock.json: sin cambios (0 dependencias nuevas).
+- npm run typecheck:               OK (0 errores).
+- npm run lint:                    OK (0 errores).
+- git diff --check:                OK (limpio).
+- npm run test:unit:               200/200 PASADOS (27 archivos, incluidas migrator.test.ts y portal.test.ts).
+- npm run db:migrate (x2):         OK, idempotente (18 migraciones 0000-0017).
+- Auditoria SQL 0016-0017:         OK — 3 tablas privadas con owner=turnosbahia_migrator, ENABLE+FORCE RLS
+                                   y 0 permisos a PUBLIC/anon/authenticated/turnosbahia_portal/app;
+                                   9 funciones con owner=turnosbahia_migrator y search_path="";
+                                   portal_history/portal_manage solo turnosbahia_portal;
+                                   portal_start/attempt/consume/identity/logout solo turnosbahia_app;
+                                   0 correos legibles ('@') en private.dni_verification_challenges.
+- Sondas adversarias PG 17:        OK — 6/6 cruces app <-> portal rechazados 42501; limpieza exacta de
+                                   role y app.portal_identity_id tras COMMIT y ROLLBACK en pool max:1
+                                   pese a RESET ROLE; reprogramacion tras cambio de correo conserva
+                                   booking_addons/snapshot/P1 y envia al nuevo correo (validateNotice=true);
+                                   TB409 en 2da reprogramacion, cliente bloqueado al reprogramar
+                                   (permitiendo cancelar futuro), cancelacion cliente de turno pasado
+                                   y reprogramacion fuera de ventana; rechazo de cambio de correo tras
+                                   logout y de app.portal_identity_id forjado (42501).
+- Integracion portal + F5_HTTP=1:  5/5 PASADOS contra servidor standalone real en 127.0.0.1:3155.
+- npm run build (standalone):      OK (+ copia .next/static).
+- npm run test:e2e -- --retries=0: 24/24 PASADOS (desktop-chromium y mobile-chromium, 52.4s;
+                                   incluidos portal.spec.ts, exercisePortal en catalog-flow.ts y MFA).
+
+FALLIDOS:
+- Ninguno (0).
+
+--------------------------------------------------------------------------------
+4. INDICACIONES PROXIMAS A DESARROLLAR
+--------------------------------------------------------------------------------
+PASO 1 — Incorporacion del commit local 012addd + cierre de Fase 5A (previa autorizacion humana):
+  1. Incorporar 012addd en main (sin perder Fase 5A):
+       git fetch /tmp/turnos-cierre.KLU0mX2O/cierre.bundle HEAD && git reset --mixed 012addd
+  2. Actualizar docs/STATUS.md cerrando localmente la Fase 5A.
+  3. Verificar inventario Git de Fase 5A (excluyendo generated_images/ y definiendo si se
+     versionan o ignoran los docs/REVIEW_*.txt) y ejecutar el commit local de Fase 5A
+     (sin push ni despliegue hasta autorizacion explicita).
+
+PASO 2 — Fase 5B (Creditos de sena — inicio MVP 1B, EN ESPERA):
+  - NO iniciar todavia. P3 ya fue ratificada en ADR-022, pero Fase 5B requiere previamente:
+    a) Revision juridica de cancelaciones, restituciones, excepciones y consentimiento
+       (Ley 24.240 / Ley 25.326).
+    b) Nueva autorizacion explicita del desarrollador humano.
+================================================================================

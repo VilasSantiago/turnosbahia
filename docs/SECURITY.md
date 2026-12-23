@@ -115,6 +115,14 @@ El dueño y el staff pueden cancelar turnos como profesionales dentro de su ámb
 - **Protección de material MFA y auditoría (`public.audit_logs`):** `src/lib/logger.ts` redacta claves `totp`, `qrcode`, `otpauth` y patrones `otpauth://` / `data:image/svg+xml`; `toSafeSvgDataUri()` valida y recodifica el QR en base64 seguro sin `dangerouslySetInnerHTML`; ningún secreto TOTP ni QR se guarda en `localStorage`, `sessionStorage`, cookies ni `public.audit_logs`. `public.audit_logs` es *append-only* (trigger `BEFORE UPDATE OR DELETE`, `FORCE RLS`), prohíbe `INSERT/UPDATE/DELETE` directos a `turnosbahia_app`, deriva `actor_user_id` y `actor_role` en PostgreSQL mediante `private.record_audit_log(...)` (rechazando `cli.*`, `admin.privilege.*` y payloads `otpauth://` / `data:image/svg+xml`) y restringe `SELECT` a `private.is_platform_admin()` (`platform_role = 'platform_admin'` + `app.actor_aal = 'aal2'`).
 ---
 
+### 2.3 Directorio y turnos sin seña
+
+- Las proyecciones públicas se limitan a locales publicados con suscripción activa. Los intervalos ocupados omiten contacto, identidad y motivo de bloqueo. Las respuestas de la API se generan sin caché.
+- El servidor valida el origen de los POST contra `APP_URL` y exige JSON de hasta 16 KiB. Los límites iniciales por minuto son 240 consultas de API por IP, 120 altas por IP y 12 por DNI normalizado. El limitador almacena claves derivadas. Con el proxy local desactivado las solicitudes comparten la IP de loopback. Revisar los límites y la protección de las páginas SSR antes del piloto.
+- El identificador público de reserva no otorga acceso. El DNI se reduce a un HMAC con `DNI_PEPPER`. No se incorpora al JSON enviado a PostgreSQL en claro, al correo ni a la URL. El contacto declarado queda congelado por turno. El bloqueo de ficha responde como un conflicto genérico y no revela notas.
+- La aplicación no tiene permisos directos de escritura en las tres tablas nuevas. Las funciones de escritura revalidan el actor. El personal queda acotado a su agenda, incluso en la carga manual. La cartera del establecimiento y su edición con control de versión corresponden al dueño. La verificación de identidad de cliente queda en 5A.
+- El despachador comprueba versión, estado, relación con la reserva y vigencia del permiso temporal de procesamiento. Si falta la versión en un aviso de turno, cancela el envío.
+
 ## 3. Diseño de seguridad del acceso por DNI y códigos de crédito
 
 ### 3.1 Flujo DNI + OTP (`/mi-turno`)
@@ -124,6 +132,14 @@ El dueño y el staff pueden cancelar turnos como profesionales dentro de su ámb
 4. Generar seis dígitos con CSPRNG. Guardar HMAC con OTP_PEPPER que incluya desafío, propósito, par y reserva cuando corresponda. Encolar el secreto cifrado con prioridad y caducidad. Invalidar desafíos anteriores del mismo ámbito al reenviar. TTL 10 minutos. Comparar en tiempo constante y actualizar intentos o consumir una sola vez en operación atómica, incluso bajo concurrencia. Invalidar al quinto fallo.
 5. Solo tras verificar, emitir sesión opaca revocable de 30 minutos, cookie HttpOnly, Secure, SameSite=Lax, Path=/, ámbito dni_portal. Guardar únicamente el hash del token. Derivar del servidor la identidad para cada consulta, cancelación o canje. La sesión de cuenta opcional exige el mismo vínculo verificado.
 6. Para cambiar correo probar ambos buzones, invalidar sesiones y auditar el cambio. Si falta acceso o existe conflicto, suspender la transferencia hasta recuperación asistida con verificación independiente. Nunca fusionar historiales automáticamente.
+
+#### Implementación local en Fase 5A
+
+- La solicitud web válida devuelve HTTP 200 con el mismo texto y una cookie aleatoria por diez minutos para coincidencias, datos desconocidos y límites alcanzados. Hay un piso de 300 ms para reducir diferencias observables. Esto no garantiza tiempos idénticos bajo carga. Se rechazan formatos inválidos y orígenes ajenos.
+- Límites iniciales en PostgreSQL por diez minutos. Solicitudes por IP 40, por DNI 10, por par 5, por correo 12 y por nuevo destinatario 5. Verificaciones por IP 80 y operaciones de agenda por IP 100. Se aplica la política de proxies de ADR-016. Ajustar con mediciones antes del piloto.
+- El ámbito del HMAC incluye propósito, par y referencia si corresponde. El código se liga al identificador del desafío. Se persiste el compromiso SHA-256 del HMAC. El servidor compara en tiempo constante y PostgreSQL exige su preimagen, bloquea el desafío y vuelve a comprobar la vigencia. Los desafíos y sesiones caducados se purgan en lotes al solicitar acceso.
+- El cambio requiere sesión vigente, ambos códigos y coincidencia del destino verificado. Se rechazan destinos ya asociados al mismo DNI. La recuperación sin acceso a un buzón requiere asistencia independiente y no ofrece un atajo de autoservicio. El canal operativo de asistencia debe definirse antes del piloto.
+- No hay envío externo en el entorno local. Las pruebas recuperan exclusivamente códigos sintéticos de la cola cifrada. El sitio no expone OTP de desarrollo.
 
 ### 3.2 Seguridad de códigos de crédito de seña (`deposit_credits`)
 - **Generación:** 8 caracteres alfanuméricos sin caracteres ambiguos (`0/O/1/I`) generados con `CSPRNG` (`TB-XXXX-XXXX`, ≥ 40 bits de entropía + ligadura obligatoria a `establishment_id` + `client_dni_hash` + sesión OTP/auth, con límites de intentos por identidad y origen).

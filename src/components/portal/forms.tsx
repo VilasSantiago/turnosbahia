@@ -1,0 +1,105 @@
+"use client";
+
+import {useRef,useState,type FormEvent} from "react";
+import {KeyRound,MailCheck} from "lucide-react";
+
+async function submit(data:object){
+  const reply=await fetch("/api/portal",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify(data)});
+  const result=await reply.json();
+  if(!reply.ok)throw new Error(result.message);
+  return result.message as string;
+}
+function explain(error:unknown) {
+  return error instanceof Error && error.constructor===Error ? error.message : "Revisá tu conexión e intentá nuevamente.";
+}
+
+export function Access({mode="access"}:{mode?:"access"|"link"|"change"}){
+  const change=mode==="change";
+  const [message,setMessage]=useState("");
+  const [error,setError]=useState("");
+  const [busy,setBusy]=useState(false);
+  const details=useRef<HTMLFormElement>(null);
+  const codes=useRef<HTMLFormElement>(null);
+
+  async function run(verify:boolean) {
+    if(busy)return;
+    const form=verify?codes.current:details.current;
+    if(!form)return;
+    const data=Object.fromEntries(new FormData(form));
+    setBusy(true);
+    setError("");
+    try{
+      if(verify){
+        const newEmail=change && details.current?new FormData(details.current).get("newEmail"):undefined;
+        await submit({action:"verify",...data,newEmail});
+        window.location.replace("/mi-turno");
+        return;
+      }
+      const text=await submit({action:"request",...data,reference:data.reference||undefined});
+      codes.current?.reset();
+      setMessage(change?"Si los datos coinciden, recibirás un código en cada correo. Vencen en 10 minutos.":text);
+    }catch(e){setError(explain(e));}
+    setBusy(false);
+  }
+
+  return <div className="bh-stack">
+    <form hidden={!!message} ref={details} method="post" action="/api/portal"
+      onSubmit={e=>{e.preventDefault();void run(false);}}>
+      <fieldset className="bh-stack" disabled={busy}>
+        <label>DNI<input required type="text" inputMode="numeric" name="dni" pattern="[0-9]{7,8}|[0-9]{1,2}[.][0-9]{3}[.][0-9]{3}"
+          placeholder="7 u 8 dígitos" maxLength={10} autoComplete="off"/></label>
+        <label>{change?"Correo actual":"Correo electrónico"}<input required type="email" autoComplete="email"
+          maxLength={254} name="email" placeholder="nombre@ejemplo.com"/></label>
+        {change?<label>Correo nuevo<input type="email" name="newEmail" required maxLength={254}/></label>:
+        <label>Código de reserva {mode==="access" && <small>Solo para vincular un turno nuevo</small>}
+          <input type="text" name="reference" required={mode==="link"} autoComplete="off" maxLength={36}
+            placeholder="Copiá el código del comprobante"/></label>}
+        <button className="bh-button" type="submit"><KeyRound size={18} aria-hidden="true"/>
+          {change?"Enviar ambos códigos":"Enviar código"}</button>
+      </fieldset>
+    </form>
+    {message && <form ref={codes} method="post" action="/api/portal" onSubmit={e=>{e.preventDefault();void run(true);}}>
+      <fieldset className="bh-stack" disabled={busy}>
+        <h2><MailCheck aria-hidden="true"/>Revisá tu correo</h2>
+        <p role="status">{message}</p>
+        <label>{change?"Código del correo actual":"Código de 6 dígitos"}
+          <input required autoComplete="one-time-code" name="code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}/></label>
+        {change && <label>Código del correo nuevo<input required autoComplete="off" name="second" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}/></label>}
+        <button className="bh-button" type="submit">Verificar código</button>
+        <div className="bh-between">
+          <button type="button" className="bh-back" onClick={()=>void run(false)}>Reenviar</button>
+          <button type="button" className="bh-back" onClick={()=>{setMessage("");setError("");}}>Revisar datos</button>
+        </div>
+      </fieldset>
+    </form>}
+    {error && <p role="alert" className="bh-error">{error}</p>}
+  </div>;
+}
+
+export function PortalAction({refId,version,options}:{refId?:string;version?:number;options?:{value:string;label:string}[]}){
+  const [error,setError]=useState("");
+  const [busy,setBusy]=useState(false);
+  async function send(e:FormEvent<HTMLFormElement>){
+    e.preventDefault();
+    if(busy)return;
+    const start=new FormData(e.currentTarget).get("start")??undefined;
+    setBusy(true);
+    try{
+      await submit(refId?{action:"manage",ref:refId,version,start}:{action:"logout"});
+      window.location.replace("/mi-turno"+(refId?(options?"?estado=movido":"?estado=cancelado"):""));
+    }catch(e){
+      setError(explain(e));
+      setBusy(false);
+    }
+  }
+  return <form method="post" action="/api/portal" className="bh-stack" onSubmit={send}>
+    {options && <label>Nuevo horario<select name="start" required defaultValue="">
+      <option value="" disabled>Elegí una hora</option>
+      {options.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}
+    </select></label>}
+    <button type="submit" disabled={busy} className={options?"bh-button":"bh-button bh-secondary"}>
+      {refId?options?"Confirmar nuevo horario":"Confirmar cancelación":"Cerrar sesión"}</button>
+    {error && <p role="alert" className="bh-error">{error}</p>}
+  </form>;
+}

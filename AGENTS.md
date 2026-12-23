@@ -45,6 +45,10 @@ Ante cualquier conflicto entre una skill instalada y este documento, **prevalece
   - Corregir errores propios y regresiones dentro del alcance autorizado y actualizar la documentación técnica afectada.
 - **Nunca iniciar la siguiente fase sin autorización explícita del desarrollador humano.**
 
+**Autorización del 17/12/2026.** El desarrollador autorizó remediar la auditoría de 2.5 y continuar directamente con toda la Fase 3. Codex prueba cada incremento y entrega el conjunto a Gemini al terminar la Fase 3, sin auditorías de subfases ni una segunda auditoría intermedia de 2.5. La autorización no incluye cerrar fases, comenzar la Fase 4, hacer commits, push ni desplegar.
+
+**Autorización del 22/12/2026.** El desarrollador habilitó la Fase 4 completa y ratificó P1 según Producto. Mantener las revisiones de 2.5 y 3 pendientes, sin dar por cerrado el trabajo anterior. No incluye commits, despliegues ni Fase 5A.
+
 ### 2.3 Únicos motivos de interrupción
 Detenerse y consultar al desarrollador humano únicamente ante:
 1. Decisión de negocio no definida o conflicto real entre requisitos.
@@ -56,17 +60,21 @@ Detenerse y consultar al desarrollador humano únicamente ante:
 
 Ante un bloqueo, completar primero las tareas independientes seguras antes de detenerse.
 
-### 2.4 Comunicación mediante repositorio, política de auditoría y cierre de fase
-- **Entrega por repositorio.** El implementador registra en `docs/STATUS.md` la fase, el implementador, el auditor, el commit base, el alcance, las decisiones nuevas, las pruebas y cantidades, los riesgos y las áreas de revisión. Usar `READY_FOR_GEMINI_REVIEW` cuando audita Gemini y `READY_FOR_CODEX_REVIEW` cuando audita Codex. Conservar el historial y evitar duplicar en el chat los informes o inventarios disponibles en Git.
-- **Hallazgos de auditoría.** El auditor solo puede editar `docs/REVIEW.md` para registrar hallazgos relevantes o verificar su resolución. Incluir ID, severidad, evidencia, impacto, corrección requerida y criterio de aceptación. Si no hay hallazgos, comunicar el dictamen sin crear el archivo. El implementador consulta el informe y espera autorización humana antes de aplicar correcciones de auditoría.
+### 2.4 Entrega y auditoría diferencial por fase
+1. **Entrega.** Al terminar la fase autorizada, el implementador actualiza la cabecera de `docs/STATUS.md` y enlaza una entrega breve con fecha, fase, roles, última base aprobada (SHA), alcance, decisiones, pruebas con cantidades, limitaciones y riesgos. Identificar cambios previos sin commit y archivos nuevos relevantes. Usar `READY_FOR_GEMINI_REVIEW` o `READY_FOR_CODEX_REVIEW` según el auditor. Sin auditorías por subfase.
+2. **Revisión independiente.** El auditor contrasta la entrega con los requisitos y criterios de salida. Verifica la base, los commits posteriores y el árbol completo con `git status --short -uall` y `git diff <base> --`. Incluir cambios preparados, sin preparar, eliminados y archivos nuevos sin seguimiento, que el diff omite. Revisar dependencias directas e indirectas, consumidores, contratos, permisos, migraciones y regresiones. Si la base o el impacto son inciertos, ampliar la revisión hasta cubrir el riesgo. El resumen del implementador orienta la búsqueda, nunca sustituye la evidencia.
+3. **Dictamen.** El auditor solo edita `docs/REVIEW.md`. Anteponer el resultado, incluso si es favorable sin hallazgos. Identificar entrega, base, alcance verificado, pruebas, límites y pendientes. Por hallazgo nuevo incluir ID, severidad, evidencia reproducible, impacto, corrección y criterio de aceptación. Conservar los dictámenes anteriores. Evitar informes paralelos y transcripciones en chat.
+4. **Correcciones.** El implementador espera autorización humana para los hallazgos del auditor. Tras corregir, registra en `STATUS.md` los IDs, cambios, pruebas de regresión y riesgos nuevos. En la reauditoría verificar cada criterio original, los cambios desde la entrega revisada y sus efectos secundarios. Ampliar ante indicios de regresión o si no se puede delimitar el cambio. Registrar por ID el resultado y la evidencia nueva sin copiar el informe anterior.
+5. **Continuidad.** Al retomar, contrastar la cabecera de `STATUS.md` con el dictamen más reciente de la misma entrega. Un dictamen posterior prevalece sobre la solicitud de revisión. Si hay cambios funcionales posteriores, verificar su impacto antes de cerrar. El historial no concede autorizaciones nuevas.
+
+### 2.5 Severidad y cierre
 - **Política de severidad:**
   - `CRITICAL`: bloquea el desarrollo afectado y exige resolución.
   - `HIGH`: resolver antes del cierre del módulo afectado.
   - `MEDIUM`: corregir si impacta criterios de aceptación, seguridad o integridad; en caso contrario, registrar como deuda técnica.
   - `LOW`: mejora opcional; no bloquea avance ni dispara ciclos por preferencias estilísticas u optimizaciones prematuras.
-  - Tras una auditoría, revisar únicamente los cambios correctivos y su impacto, salvo evidencia de regresión más amplia.
 - **Cambios de ALTO RIESGO:** todo cambio en autenticación, autorización, aislamiento multi-tenant, concurrencia de reservas, límites de planes, códigos de crédito o pagos debe revisarse con `insecure-defaults` y `differential-review`.
-- **Cierre de fase:** tras dictamen favorable del auditor y aprobación humana, el implementador debe actualizar `docs/STATUS.md` como fase cerrada, consolidar documentación afectada, verificar inventario Git, proponer mensaje de commit, ejecutar commit local únicamente si fue autorizado e identificar la siguiente fase. Nunca hacer `push` ni despliegues sin autorización.
+- **Cierre de fase.** Requiere las validaciones obligatorias en verde, dictamen favorable del auditor y aprobación humana. El implementador actualiza `docs/STATUS.md`, consolida la documentación afectada, verifica el inventario Git, propone mensaje de commit e identifica la siguiente fase. Commit, push y despliegue requieren autorización explícita.
 
 ---
 
@@ -93,14 +101,16 @@ Ante un bloqueo, completar primero las tareas independientes seguras antes de de
   - Prohibidos los fallbacks inseguros de secretos o variables críticas (fallo *fail-fast* al arranque); nunca devolver stack traces, SQL ni detalles internos al cliente.
   - Cifrar tokens/credenciales de terceros en reposo (sin logs sensibles) y validar firmas criptográficas + idempotencia en webhooks.
 - **Integridad de reservas y datos:** prevención estricta de *double-booking* (transacciones ACID + locks/constraints BD), *snapshots* inmutables de precio/duración/seña y almacenamiento en UTC junto a zona horaria IANA.
-- **UI/UX y accesibilidad:** diseño *mobile-first*, responsive, WCAG 2.1 AA, estados vacíos y errores accionables en español claro.
+- **UI/UX y accesibilidad.** Aplicar la identidad «Bahía» de [docs/IDENTIDAD_VISUAL.md](docs/IDENTIDAD_VISUAL.md) en las tareas de interfaz. Diseño *mobile-first*, responsive, WCAG 2.1 AA, estados vacíos y errores accionables en español claro.
 - **Testing eficiente:**
   - Durante implementación: aplicar TDD en lógica crítica y ejecutar solo pruebas directamente relacionadas con los cambios (evitar repetir suites completas tras cambios menores sin impacto transversal); corregir autónomamente fallos dentro del alcance.
   - Al finalizar una fase: ejecutar todas las suites obligatorias de los módulos afectados y sus regresiones, manteniendo las compuertas de seguridad e informando honestamente fallos, omisiones o pruebas no ejecutadas.
   - Cambios exclusivamente documentales o de workflows no requieren repetir suites funcionales completas.
   - Prohibido debilitar aserciones, aumentar timeouts arbitrariamente, relajar límites de seguridad para pasar pruebas o afirmar validación en entornos no probados.
 - **Administración estricta de tokens (cuota semanal limitada):**
-  - Leer `AGENTS.md` y `docs/STATUS.md` al iniciar sesión o tras cambios; consultar `docs/ROADMAP.md` para alcance y leer solo secciones relevantes de los demás documentos.
+  - Al iniciar, leer `AGENTS.md`, la cabecera y la entrega vigente de `docs/STATUS.md`, la fase correspondiente de `docs/ROADMAP.md` y el dictamen aplicable de `docs/REVIEW.md`. Consultar el historial y demás documentos según impacto. Si cambian, actualizar el contexto con las diferencias.
+  - Preferir una conversación nueva por agente al comenzar otra fase ya autorizada, una vez documentada y versionada la anterior. Conservar el hilo para subetapas y correcciones. El repositorio permite retomar con una instrucción breve sin trasladar informes entre chats.
+  - Reducir el texto procesado, conservando la profundidad de revisión y todas las pruebas exigibles, también en reauditoría. Resumir resultados exitosos por suite, preservar códigos de salida y revisar errores, advertencias relevantes, omisiones e intermitencias. No ocultar fallos tras reintentos ni incluir secretos en logs o informes.
   - No releer documentación ni archivos completos sin cambios si el contexto basta; priorizar diffs, búsquedas dirigidas y lectura de fragmentos.
   - No imprimir archivos completos en chat, no repetir decisiones ya aprobadas ni dar explicaciones académicas salvo pedido humano; evitar informes intermedios extensos, documentación redundante, diagramas/artefactos innecesarios, agentes paralelos sin justificación técnica o comandos repetidos sin motivo verificable.
   - Aplicar únicamente skills pertinentes; comunicar solo avances significativos o bloqueos.
@@ -140,6 +150,7 @@ Mantener actualizada esta estructura con responsabilidad única sin duplicacione
 
 - `README.md`: visión rápida del repositorio, requisitos locales y mapa documental.
 - `docs/PRODUCT.md`: propuesta de valor, actores, planes, reglas de señas/créditos (30 días / 100%) y alcance MVP vs. post-MVP.
+- `docs/IDENTIDAD_VISUAL.md` reúne la referencia aprobada, la paleta, la tipografía y los criterios para ambos temas.
 - `docs/REQUIREMENTS.md`: requisitos funcionales (`RF-*`), no funcionales (`RNF-*`) y criterios de aceptación.
 - `docs/ARCHITECTURE.md`: stack aprobado, módulos, algoritmo de disponibilidad, pagos, notificaciones Resend, testing y despliegue.
 - `docs/DATABASE.md`: modelo ER en PostgreSQL, constraint `EXCLUDE USING gist`, locks, índices y RLS multi-tenant.
@@ -147,7 +158,7 @@ Mantener actualizada esta estructura con responsabilidad única sin duplicacione
 - `docs/ROADMAP.md`: fases verticales iterativas e hitos verificables.
 - `docs/DECISIONS.md`: registro cronológico de decisiones técnicas y de negocio (ADRs).
 - `docs/STATUS.md`: estado vivo de etapa actual, tareas completadas, riesgos y asignación vigente de roles y entregas entre Antigravity y Codex.
-- `docs/REVIEW.md` *(opcional, gestionado solo por el auditor)*: hallazgos de auditoría accionables cuando existan.
+- `docs/REVIEW.md` contiene los dictámenes independientes y la verificación por ID. Solo el auditor redacta o modifica sus resultados.
 
 ---
 

@@ -88,6 +88,12 @@ export default async function AccountPage({
             </span>
           </p>
 
+          {actor.platformRole === "user" && (
+            <Link href="/cuenta/establecimientos" className="inline-flex min-h-11 items-center rounded-xl bg-[#2454EE] px-5 font-semibold text-white hover:underline">
+              Mis establecimientos
+            </Link>
+          )}
+
           {showMfaInconsistentBanner ? (
             <div
               role="alert"

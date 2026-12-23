@@ -1,0 +1,41 @@
+import { notFound } from "next/navigation";
+import { Clock3, MapPin, MessageCircle } from "lucide-react";
+import { Shell, BackLink } from "@/components/management/bahia";
+import { Reservation, type Query } from "@/components/bookings/reservation";
+import { getRuntimeDb } from "@/db";
+import { profile } from "@/modules/bookings/repo";
+
+export const dynamic="force-dynamic";
+const days=["Domingo","Lunes","Martes","Miércoles","Jueves","Viernes","Sábado"];
+
+export default async function PublicShop({params,searchParams}:{params:Promise<{slug:string}>;searchParams:Promise<Query>}) {
+  const shop=await profile(getRuntimeDb(),(await params).slug);
+  if (!shop) notFound();
+  const phone=shop.whatsapp?.replace(/\D/g,"");
+  const people=[...new Map(shop.offers.map(o=>[o.professional,o])).values()];
+  return <Shell>
+    <BackLink href="/">Todos los locales</BackLink>
+    <div className="bh-stack">
+      <section className="bh-card bh-stack">
+        <div className="bh-between"><div><small>{shop.category}</small><h1>{shop.name}</h1></div>
+          {phone && <a className="bh-button bh-secondary" href={"https://wa.me/"+phone} rel="noreferrer" target="_blank">
+            <MessageCircle size={18} aria-hidden="true"/>WhatsApp</a>}</div>
+        {shop.description && <p>{shop.description}</p>}
+        <p className="tb-detail"><MapPin aria-hidden="true" size={18}/>{[shop.address,shop.area,shop.city].filter(Boolean).join(", ")}</p>
+      </section>
+      <div className="bh-grid">
+        <div className="bh-card"><Reservation shop={shop} query={await searchParams}/></div>
+        <aside className="bh-card bh-stack">
+          <h2><Clock3 aria-hidden="true" size={19}/>Horarios habituales</h2>
+          {people.map(o=><div key={o.professional}><h3>{o.person}</h3>
+            {o.weekly.map(r=><p key={r.day+r.start}>{days[r.day]} · {r.start} a {r.end}</p>)}
+            {!o.weekly.length && <p>Consultá la fecha de atención.</p>}</div>)}
+          {!people.length && <p>Sin horarios publicados.</p>}
+          <small>Hora local de {shop.city}. Los feriados pueden variar.</small>
+          <h3>Cancelaciones</h3>
+          <p>Turnos sin seña. Para cancelar, contactá al local {shop.cancellation?"con al menos "+shop.cancellation+" h de anticipación":"antes del turno"}.</p>
+        </aside>
+      </div>
+    </div>
+  </Shell>;
+}

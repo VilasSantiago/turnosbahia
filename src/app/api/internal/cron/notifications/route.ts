@@ -4,6 +4,7 @@ import { getRuntimeEnv } from "@/lib/env";
 import { logger, toSafeErrorMetadata } from "@/lib/logger";
 import { applyAuthNoCacheHeaders } from "@/modules/identity/cache-headers";
 import { verifyCronAuthorizationHeader } from "@/modules/notifications/cron-auth";
+import { validateNotice } from "@/modules/bookings/repo";
 import { processNotificationOutboxBatch } from "@/modules/notifications/dispatcher";
 import { createResendHttpTransport } from "@/modules/notifications/resend-transport";
 import { cronDispatchBodySchema } from "@/modules/notifications/schemas";
@@ -90,6 +91,7 @@ export async function POST(request: NextRequest) {
 
     const summary = await processNotificationOutboxBatch(getRuntimeDb(), {
       transport,
+      preSendValidator: validateNotice(getRuntimeDb()),
       appUrl: env.APP_URL,
       encryption: {
         keyHex: env.ENCRYPTION_KEY,

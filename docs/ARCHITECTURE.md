@@ -64,7 +64,7 @@ turnosbahia/
 ├── src/
 │   ├── app/
 │   │   ├── (public)/                # Home, directorio, búsqueda, /[slug] perfil comercial
-│   │   ├── (client)/                # Flujo de reserva, /mi-turno (portal DNI + OTP)
+│   │   ├── mi-turno/                # Portal DNI + OTP, historial y reprogramación
 │   │   ├── (dashboard)/             # Panel profesional: agenda, servicios, horarios, señas, clientes
 │   │   ├── (admin)/                 # Panel admin: moderación, categorías, planes, auditoría
 │   │   └── api/
@@ -108,7 +108,8 @@ turnosbahia/
 
 | Módulo | Responsabilidad | Restricción de frontera |
 | :--- | :--- | :--- |
-| **`identity`** | Sesión Supabase Auth, emisión/validación de OTP por DNI y *policy guards* RBAC centralizados. | No contiene reglas de agenda ni pagos. |
+| **`portal`** | Acceso por DNI y OTP, sesión de cliente y gestión de turnos vinculados. | Identidad por par verificado y reserva, sin mezcla con permisos comerciales. |
+| **`identity`** | Sesión Supabase Auth y reglas RBAC centralizadas. | No contiene reglas de agenda ni pagos. |
 | **`establishments`** | Perfiles comerciales, ubicación normalizada, moderación y búsqueda pública del directorio. | No calcula disponibilidad ni gestiona turnos. |
 | **`catalog`** | Servicios (duración, buffers, precio fijo/orientativo, seña), add-ons y overrides por profesional. | Nunca muta snapshots de reservas pasadas. |
 | **`availability`** | Horarios cortados, excepciones por fecha, bloqueos ad-hoc y **cálculo puro de slots**. | Función determinista sin I/O ni side effects. |
@@ -122,6 +123,10 @@ turnosbahia/
 ---
 
 ## 4. Algoritmo de cálculo de disponibilidad (`src/modules/availability`)
+
+En la Fase 3, `src/modules/catalog/preview.ts` transforma la configuración privada de una agenda en una consulta al motor `src/modules/availability/engine.ts`. Solo admite servicios activos asignados y adicionales activos globales o del servicio elegido, sin repeticiones. Los importes se calculan en centavos. La seña porcentual se redondea una vez sobre el total efectivo con adicionales. Su configuración requiere confirmación explícita y no activa pagos ni reemplaza la aceptación legal futura.
+
+El motor recibe instantes UTC en milisegundos. El día de la semana usa domingo = 0. En cambios de hora se omiten los minutos inexistentes y se distinguen las horas repetidas por su desplazamiento UTC. Un bloqueo manual ambiguo se rechaza. La consulta privada y la pública descuentan bloqueos, reservas confirmadas y retenciones vigentes. La confirmación revalida el estado en PostgreSQL tras adquirir los bloqueos.
 
 Función pura y determinista evaluada en servidor para un `(professional_id, service_id, addon_ids[], target_local_dates[])`:
 
@@ -141,7 +146,7 @@ Función pura y determinista evaluada en servidor para un `(professional_id, ser
    - Ordenar y fusionar intervalos solapados o contiguos en una lista disjunta `busy[]`.
 6. **Resta de intervalos:** Restar `busy[]` a las franjas laborales abiertas → produce intervalos libres exactos `free[]`.
 7. **Emisión de slots:**
-   - Calcular `earliest = now_utc + min_booking_notice_minutes`.
+   - Para el canal online calcular `earliest = now_utc + min_booking_notice_minutes`. Para carga manual autorizada usar `earliest = now_utc`.
    - Dentro de cada `[free_start, free_end)`, iterar candidatos alineados a `slot_interval_minutes` desde el inicio de la franja laboral original, con `t >= max(free_start, earliest)` y `t + total_occupied <= free_end`.
    - Retornar lista de slots con `starts_at_utc`, `ends_at_utc`, hora local formateada, duración total y desglose de precio/seña.
 
@@ -150,21 +155,32 @@ Función pura y determinista evaluada en servidor para un `(professional_id, ser
 ## 5. Flujos transaccionales de reservas, cancelaciones y reprogramaciones
 
 ### 5.1 Creación de reserva (online o manual)
+
+En Fase 4, `/` y `/[slug]` consultan la proyección pública en el servidor. `GET /api/bookings` admite solo la selección de agenda, servicio, fecha y extras. `POST /api/bookings` confirma con datos en JSON. La confirmación exige un origen válido, limita intentos y devuelve 201 al crear, 200 al repetir la misma solicitud o 409 si hay conflicto. Una reserva web no vincula identidades. La opción manual exige sesión y autorización sobre esa agenda. Ver [ADR-020](DECISIONS.md).
+
+Hasta MVP 1B solo se crea `confirmed` sin seña. Las reglas de créditos, cobro y conciliación que siguen son el diseño para las fases posteriores.
+
 1. Validar entrada con Zod y permisos/tenant en servidor.
 2. Ejecutar transacción SQL breve (objetivo a medir < 50 ms, `SET LOCAL statement_timeout = '5s'`), sin llamadas HTTP:
-   - Aplicar [protocolo SQL §4.2](DATABASE.md), expirar holds vencidos en el rango y revalidar moderación, plan, cupo, bloqueo del cliente, asignación, precio, adicionales, franjas, excepciones y ocupación. Evaluar el tiempo después de adquirir locks. Aplicar el criterio de cupo aprobado en Producto antes de habilitar reservas limitadas.
+   - Aplicar [protocolo SQL §4.2](DATABASE.md), expirar holds vencidos en el rango y revalidar moderación, plan, cupo, bloqueo del cliente, asignación, precio, adicionales, franjas, excepciones y ocupación. Evaluar el tiempo después de adquirir locks. Rechazar inicios pasados. La antelación mínima rige solo para `online`, tanto al listar horarios como al reservar. La carga `manual_walkin` requiere autorización sobre la agenda. Aplicar el criterio de cupo aprobado en Producto antes de habilitar reservas limitadas.
    - Para señas exigir identidad vinculada, plan habilitado y aceptación vigente. Si se presenta crédito, buscar y bloquear exactamente una fila por code_hash, identidad de sesión, DNI y establecimiento, activa y vigente. Si falla, rechazar sin generar cobro alternativo automático.
    - Insertar una reserva con snapshots inmutables y rango que incluya el margen. Un conflicto de exclusión revierte la operación y devuelve 409. Si hay crédito, actualizar esa misma fila condicionalmente a redeemed con el ID recién creado y fecha de canje, revalidando vigencia y titularidad. Exigir exactamente una fila actualizada o revertir todo. Registrar covered_by_credit y encolar avisos en la misma transacción.
    - Si no requiere seña o quedó cubierta 100% por crédito, usar estado `confirmed` en la inserción anterior y encolar confirmación + recordatorio en `notification_outbox`.
    - Para Checkout registrar reserva pending_payment por 15 minutos e intento con referencia única antes de salir de la transacción. Vincular la identidad al flujo de reserva antes del hold mediante un desafío de alta ligado a la solicitud, sin crear reservas ficticias.
 3. Crear la preferencia fuera de la TX. Ante rechazo definitivo liberar únicamente el hold aún pendiente del mismo intento. Ante timeout ambiguo registrar resultado incierto, conciliar antes de repetir y respetar la expiración del horario. No sobrescribir una confirmación concurrente.
 
+### Acceso al portal de clientes (5A)
+
+`/mi-turno` renderiza el historial en el servidor. `POST /api/portal` admite solicitar acceso o cambio de correo, verificar, gestionar y cerrar sesión. El módulo `portal` usa la identidad verificada independientemente de la sesión Supabase. Tras comprobar el token, la transacción cambia al rol `turnosbahia_portal`. Las funciones de lectura y gestión vuelven a comprobar que el token corresponde a la identidad local. Al encolar avisos se recupera el rol de aplicación dentro de la misma transacción.
+
+En una reprogramación la interfaz calcula los horarios con la duración y el margen originales. Descuenta el intervalo actual y evita mostrar el mismo inicio. La operación final toma los locks de establecimiento, cupo y agenda y bloquea la reserva. Revalida permisos, sesión, versión, ventana, plan, agenda, servicio, cliente y bloqueos. La exclusión GiST decide los solapes. La operación conserva el consumo original y reemplaza los avisos pendientes en la misma transacción. Si falla, se mantiene el turno previo.
+
 ### 5.2 Cancelaciones y emisión de códigos de crédito de seña
 - **Ventana de cancelación:** `cutoff = booking.starts_at - booking.snapshot_cancellation_window_hours`.
 - **Cliente cancela dentro de ventana con seña pagada (`now() <= cutoff`):**
   - En una sola transacción ACID: marcar `cancelled_by_client`, generar exactamente 1 `deposit_credit` (`origin_booking_id UNIQUE`) con vigencia **`created_at + interval '30 days'`**, cobertura del **100% de la próxima seña** en el mismo establecimiento (aunque el profesional aumente precios) y encolar email con el código + recordatorio de los 30 días de vigencia.
 - **Cliente cancela fuera de ventana con seña pagada (`now() > cutoff`):** Advertencia explícita previa en UI; cancela sin emitir crédito.
-- **Profesional cancela turno con seña pagada:** Emite siempre el crédito por 30 días sin importar ventana, marca `counts_toward_quota = false` y notifica al cliente.
+- **Cancelación profesional.** Solo se permite antes del inicio. Libera el cupo del mes original y encola el aviso en la misma transacción. Desde el inicio se rechaza sin cambiar el consumo ni generar avisos. Con seña pagada se prevé emitir crédito por 30 días sin depender de la ventana del cliente.
 - **Acuerdo explícito:** Aceptación obligatoria de la política de no reembolso, vigencia de 30 días y cobertura total ante aumentos tanto para el establecimiento (al habilitar señas) como para el cliente (al reservar con seña).
 
 ### 5.3 Reprogramación
@@ -178,7 +194,7 @@ Función pura y determinista evaluada en servidor para un `(professional_id, ser
 | Nueva solicitud | confirmed / pending_payment | Alta online o manual autorizada según §5.1. Aplicar idempotencia por solicitud y ámbito. |
 | pending_payment | confirmed / expired | Pago validado o vencimiento y liberación. La lectura de disponibilidad ignora holds vencidos y la escritura los expira antes de insertar. |
 | confirmed | confirmed | Reprogramación autorizada según §5.3. |
-| confirmed | cancelled_by_client / cancelled_by_professional | Titular verificado o profesional autorizado. Aplicar §5.2, cancelar recordatorios y resolver crédito según Producto. |
+| confirmed | cancelled_by_client / cancelled_by_professional | Titular verificado o profesional autorizado. El profesional solo puede cancelar antes del inicio. Aplicar §5.2, cancelar recordatorios y resolver crédito según Producto. |
 | confirmed | completed / no_show | Profesional autorizado una vez transcurrido el turno. |
 | expired | confirmed | Solo conciliación tardía aprobada bajo §6. |
 

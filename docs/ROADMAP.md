@@ -30,13 +30,15 @@ Plan de ejecución incremental por verticales verificables. **No se avanza de fa
 - **Entregables:**
   - Supabase Auth (`@supabase/ssr`, cookies `HttpOnly`), RBAC centralizado y MFA obligatorio para `platform_admin`.
   - Esquema completo + migraciones idempotentes + políticas RLS (`private` schema helpers) para `profiles`, `categories`, `plans`, `establishments`, `establishment_subscriptions`, `professionals`, `establishment_members`, `audit_logs`.
-  - Resolver P2 antes de implementar cambios de plan. Configurar identidad de cliente y vinculación por reserva, MFA por operación, pruebas de aislamiento entre agendas y correo de Auth. Validar programador y outbox recuperable para avisos al Admin antes de probar altas reales. Crear establecimiento pending_review con profesional inicial.
+  - Aplicar la política P2 aprobada (Producto §3.2) al implementar las reducciones de plan. Configurar identidad de cliente y vinculación por reserva, MFA por operación, pruebas de aislamiento entre agendas y correo de Auth. Validar programador y outbox recuperable para avisos al Admin antes de probar altas reales. Crear establecimiento pending_review con profesional inicial.
   - Panel Admin mínimo: aprobación/rechazo/suspensión de establecimientos, CRUD categorías y asignación manual de plan (`Free`, `Pro`, `Ilimitado`).
+  - **Fase 2.5 cerrada el 22/12/2026.** Ver [estado de las entregas](STATUS.md).
 - **Compuertas obligatorias:** Tests de integración anti-IDOR / RLS entre 2 tenants + auditoría independiente (`differential-review` + `insecure-defaults`).
 
 ---
 
 ## Fase 3 — Vertical 2: Catálogo, Horarios Cortados y Motor de Disponibilidad
+- **Cerrada el 22/12/2026.** La vista previa privada usa el catálogo, las reglas y los bloqueos de cada agenda. La Fase 4 conectó las reservas y retenciones persistidas al motor.
 - **Objetivo:** Configurar servicios y calcular disponibilidad real sin ambigüedades horarias.
 - **Entregables:**
   - CRUD de servicios (duración, buffers, precio fijo o `"desde"`, configuración de seña), `service_addons` y `professional_services`.
@@ -47,22 +49,27 @@ Plan de ejecución incremental por verticales verificables. **No se avanza de fa
 ---
 
 ## Fase 4 — Vertical 3: Directorio Público, Reservas Transaccionales y Cupos (MVP 1A)
+- **Cerrada el 22/12/2026.** Ver [dictamen independiente](REVIEW.md).
 - **Objetivo:** Recibir reservas reales sin superposiciones, aplicando cupos mensuales por plan y permitiendo carga manual de turnos.
 - **Entregables:**
   - Directorio público SSR (`/`) con búsqueda y filtros (categoría, servicio, barrio/zona de Bahía Blanca) y prioridad por plan.
   - Perfil comercial público (`/<slug>`) *mobile-first* con enlace opcional `wa.me` y flujo de reserva paso a paso.
   - Motor transaccional de reservas (`EXCLUDE USING gist` + `pg_advisory_xact_lock` + snapshots inmutables + enforcement de cupo mensual `Free`/`Pro`).
-  - Ratificar P1 antes de implementar cupos. Calendario, carga manual, estados, historial, notas operativas, bloqueo de clientes y avisos con recordatorios. Mantener deshabilitadas señas y créditos hasta MVP 1B.
+  - P1 ratificada el 22/12/2026. Calendario, carga manual, estados, historial, notas operativas, bloqueo de clientes y avisos con recordatorios. Mantener deshabilitadas señas y créditos hasta MVP 1B.
+- **Estado al 22/12/2026.** Implementación entregada para auditoría, con pruebas de concurrencia, disponibilidad y reserva web local. Quedan las verificaciones de [STATUS.md $7](STATUS.md) y el dictamen independiente antes del cierre.
 - **Compuertas obligatorias:** Criterios 1–4, 7–8, 11–13 aplicables de [Requisitos](REQUIREMENTS.md), revisión de UI y ambas auditorías de seguridad.
 
 ---
 
 ## Fase 5A — Portal y gestión de reservas sin seña (cierre MVP 1A)
+
+**Cerrada el 23/12/2026.** [Dictamen favorable de Gemini](REVIEW.md) y aprobación humana registrados en [STATUS.md](STATUS.md).
+
 - DNI, correo verificado y OTP, sesión efímera, recuperación, historial vinculado, reprogramación y cancelación sin seña.
 - **Salida:** Verificar anti-enumeración, consumo concurrente de OTP, aislamiento, E2E sin pagos y auditoría de seguridad.
 
 ## Fase 5B — Créditos (inicio MVP 1B)
-- **Antes de iniciar:** Ratificar P3 y revisar jurídicamente cancelaciones, aceptación y excepciones. Requiere aprobación independiente.
+- **Antes de iniciar.** P3 ratificada el 22/12/2026 ([ADR-022](DECISIONS.md)). Falta la revisión jurídica de cancelaciones, restituciones, aceptación y excepciones. El responsable autorizó continuar el 23/12/2026.
 - Modelar emisión, visualización cifrada, vencimiento y canje en transacción. Usar datos de prueba de señas sin habilitar cobros reales.
 - **Salida:** Criterios 5 y 9, pruebas de recuperación y ambas auditorías de seguridad.
 
