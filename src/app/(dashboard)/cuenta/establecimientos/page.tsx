@@ -11,7 +11,8 @@ import { requireAuthenticatedActor } from "@/modules/identity/session";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Mis establecimientos — Turnos Bahía" };
 
-export default async function MyShopsPage() {
+export default async function MyShopsPage({searchParams}:{searchParams:Promise<{mp?:string}>}) {
+  const {mp}=await searchParams;
   const actor = await requireAuthenticatedActor("/cuenta/establecimientos");
   if (actor.platformRole !== "user") redirect("/cuenta");
   const db = getRuntimeDb();
@@ -24,6 +25,8 @@ export default async function MyShopsPage() {
   }));
   return <Shell>
     <BackLink href="/cuenta">Mi cuenta</BackLink>
+    {mp==="ok" && <p role="status">Cuenta de prueba vinculada. Verificá el estado en tu local.</p>}
+    {mp==="error" && <p role="alert">No se pudo completar la vinculación. Volvé a iniciar el proceso en tu local.</p>}
     <div className="bh-hero">
       <div><h1>Mis establecimientos</h1>
         <Link className="bh-button" href="/cuenta/establecimientos/nuevo"><Plus size={18} aria-hidden="true"/>Sumá tu negocio</Link>

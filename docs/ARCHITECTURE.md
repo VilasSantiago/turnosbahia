@@ -175,6 +175,10 @@ Hasta MVP 1B solo se crea `confirmed` sin seña. Las reglas de créditos, cobro 
 
 En una reprogramación la interfaz calcula los horarios con la duración y el margen originales. Descuenta el intervalo actual y evita mostrar el mismo inicio. La operación final toma los locks de establecimiento, cupo y agenda y bloquea la reserva. Revalida permisos, sesión, versión, ventana, plan, agenda, servicio, cliente y bloqueos. La exclusión GiST decide los solapes. La operación conserva el consumo original y reemplaza los avisos pendientes en la misma transacción. Si falla, se mantiene el turno previo.
 
+### Créditos en la simulación de 5B
+
+El formulario de reserva muestra la seña solo si el servicio de prueba está habilitado. Usa `POST /api/portal` con sesión verificada, consentimiento versionado y monto cotizado en centavos. La base compara la cotización con el servicio, el precio del profesional y los adicionales bajo los locks de agenda. El canal común `reserve_slot` rechaza el intento de omitir la seña en esa oferta online. El canal de portal exige DNI y buzón de la sesión y una solicitud idempotente. Solo un pedido explícito sin código simula el pago. Un código inválido aborta. La cancelación se confirma junto al sobre cifrado y los avisos. Se descartan envíos de prueba al proveedor. Ver [ADR-023](DECISIONS.md).
+
 ### 5.2 Cancelaciones y emisión de códigos de crédito de seña
 - **Ventana de cancelación:** `cutoff = booking.starts_at - booking.snapshot_cancellation_window_hours`.
 - **Cliente cancela dentro de ventana con seña pagada (`now() <= cutoff`):**
@@ -198,17 +202,19 @@ En una reprogramación la interfaz calcula los horarios con la duración y el ma
 | confirmed | completed / no_show | Profesional autorizado una vez transcurrido el turno. |
 | expired | confirmed | Solo conciliación tardía aprobada bajo §6. |
 
-Rechazar las demás transiciones. Comparar estado y versión al escribir. Una repetición idéntica devuelve el resultado anterior. Nunca reactivar una cancelación. Para reservas sin seña, cancelar sin efecto financiero. La política de créditos queda sujeta a revisión jurídica previa según [Producto](PRODUCT.md).
+Rechazar las demás transiciones. Comparar estado y versión al escribir. Una repetición idéntica devuelve el resultado anterior. Nunca reactivar una cancelación. Para reservas sin seña, cancelar sin efecto financiero. La revisión jurídica sigue pendiente antes de la activación real según [Producto](PRODUCT.md).
 
 ---
 
 ## 6. Arquitectura de pagos y webhooks idempotentes (Mercado Pago — MVP 1B)
 
+**Alcance local de `0020`.** Se implementa el circuito de prueba descrito en [ADR-024](DECISIONS.md#adr-024--mercado-pago-en-entorno-sintético). El servidor queda deshabilitado para pagos en producción. La interfaz de prueba muestra el estado al titular en Mis turnos y un resumen de conflictos y casos a revisar al dueño. Los avisos a clientes se verifican en la cola local. La activación pública requiere validar el circuito completo con el proveedor.
+
 - **Flujo de fondos:** 100% directo profesional ↔ cliente (Turnos Bahía no intermedia dinero ni cobra comisiones). Habilitado únicamente para Plan Ilimitado (`plans.deposits_enabled = true`).
-- **OAuth:** Validar dueño, plan, local y sesión al inicio y al retorno. Usar state firmado con nonce de un uso y expiración. Cifrar tokens con AES-256-GCM versionado. Reclamar renovación en TX breve, llamar a MP fuera de TX y persistir solo si sigue vigente la misma versión de cuenta. Ante desvinculación bloquear nuevos cobros y conservar trazabilidad de pendientes.
+- **OAuth:** Validar dueño, plan, local y sesión al inicio y al retorno. Usar state firmado con nonce de un uso y expiración. Cifrar tokens con AES-256-GCM versionado. Reclamar renovación en TX breve, llamar a MP fuera de TX y persistir solo si sigue vigente la misma versión de cuenta. Ante desvinculación bloquear nuevos cobros y conservar trazabilidad de pendientes. Las reversiones se cotejan también después de reconectar al mismo receptor. Solo se permite acreditar si el intento y la conexión vigente tienen la misma generación.
 - **Checkout Pro:** Usar token del establecimiento, external_reference única por intento asociada al public_id de reserva, vencimiento del hold y exclusión de ticket. Conservar ID de preferencia y receptor esperado aun si el local cambia de cuenta.
 - **Recepción:** Validar x-signature HMAC-SHA256 en tiempo constante según el formato oficial y tolerancia de 5 minutos. Persistir evento y referencia de recurso antes de acusar recibo. La ruta del local no demuestra titularidad. Un duplicado procesado no repite efectos y uno pendiente o fallido sigue recuperable.
-- **Procesamiento:** Reclamar eventos con asignación temporal. Consultar el pago en MP fuera de TX. Verificar entorno, collector_id, cuenta, referencia, reserva, estado approved, ARS e importe exacto del snapshot. Una discrepancia exige incidencia sin confirmación. Persistir resultado, transición, notificaciones y cierre del evento de forma atómica. Recuperar asignaciones vencidas. Conciliar cada 10 minutos también intentos inciertos y vencidos sin resolución, por referencia cuando falte ID. Registrar origen de conciliación y verificar por API aunque falte webhook.
+- **Procesamiento:** Reclamar eventos con asignación temporal. Consultar el pago en MP fuera de TX. Verificar entorno, collector_id, cuenta, referencia, reserva, estado approved, ARS e importe exacto del snapshot. Una discrepancia exige incidencia sin confirmación. Persistir resultado, transición, notificaciones y cierre del evento de forma atómica. Recuperar asignaciones vencidas. Conciliar por referencia cada 10 minutos durante la primera hora. Espaciar los intentos vencidos según ADR-024. El rechazo definitivo de la preferencia resuelve la conciliación de inmediato. Registrar origen de conciliación y verificar por API aunque falte webhook.
 - **Pago tardío:** Bajo los mismos locks verificar que la reserva expiró por tiempo, sigue siendo futura y admisible, sin cancelación ni pago aplicado. Validar nuevamente horario, bloqueos, asignación, plan, cupo y moderación. Confirmar solo si todo sigue válido. Si el horario fue ocupado, mantener la reserva expirada, registrar late_conflict, emitir un único crédito por 30 días y avisar a ambos. Ante 23P01 recuperar un SAVEPOINT o revertir y reevaluar en TX nueva antes de emitir. En otros conflictos abrir incidencia sin confirmar automáticamente.
 
 | Entidad | Evolución y recuperación |

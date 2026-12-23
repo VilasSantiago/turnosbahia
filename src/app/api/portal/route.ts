@@ -11,16 +11,24 @@ import {getAuthenticatedActor} from "@/modules/identity/session";
 import {accessInput,codeInput,portalCookie,requestMessage} from "@/modules/portal/security";
 import {changeInput,logout,manage,requestAccess,verifyAccess} from "@/modules/portal/repo";
 
+import {verifiedIdentity} from "@/modules/portal/session";
+import {enabled} from "@/modules/credits/security";
+import {paymentConfig,provider} from "@/modules/payments/provider";
+import {depositInput} from "@/modules/credits/input";
+import {reveal,reserveWithDeposit} from "@/modules/credits/repo";
+
 const challengeCookie="tb_dni_challenge";
 const input=z.discriminatedUnion("action",[
   accessInput.extend({action:z.literal("request"),newEmail:accessInput.shape.email.optional()}),
   z.strictObject({action:z.literal("verify"),code:codeInput,second:codeInput.optional(),newEmail:accessInput.shape.email.optional()}),
+  z.strictObject({action:z.literal("reveal"),credit:z.uuid()}),
+  z.strictObject({action:z.literal("deposit"),booking:depositInput}),
   changeInput.extend({action:z.literal("manage")}),
   z.strictObject({action:z.literal("logout")}),
 ]);
 
-function response(status:number,message:string) {
-  const result=NextResponse.json({message},{status});
+function response(status:number,message:string,extra:object={}) {
+  const result=NextResponse.json({message,...extra},{status});
   applyAuthNoCacheHeaders(result.headers);
   return result;
 }
@@ -49,7 +57,10 @@ export async function POST(req:NextRequest) {
   if(!validateCsrfOrigin(req.headers,getRuntimeEnv().APP_URL))return response(403,"Origen inválido.");
   if(req.headers.get("content-type")?.split(";")[0]?.trim()!=="application/json")
     return response(415,"Formato inválido.");
-  const parsed=input.safeParse(await body(req).catch(()=>null));
+  const raw:unknown=await body(req).catch(()=>null);
+  if(raw && typeof raw==="object" && "action" in raw &&
+    (raw.action==="deposit" || raw.action==="reveal") && !enabled())return response(404,"Operación no disponible.");
+  const parsed=input.safeParse(raw);
   if(!parsed.success)return response(422,"Revisá los datos ingresados.");
   const data=parsed.data;
   const db=getRuntimeDb(),ip=extractClientIp(req.headers);
@@ -92,12 +103,32 @@ export async function POST(req:NextRequest) {
       cookie(result,portalCookie,session,1800);
       return result;
     }
+    if(data.action==="deposit" || data.action==="reveal"){
+      if(!await allowed("credit:ip",ip,40))return response(429,"Esperá antes de volver a intentarlo.");
+      const holder=await verifiedIdentity(db,token);
+      if(!holder)return response(401,"Ingresá a Mis turnos con tu correo de prueba.");
+      if(!await allowed("credit:identity",holder,10))return response(429,"Esperá antes de volver a intentarlo.");
+      if(data.action==="reveal"){
+        const code=await reveal(db,token,data.credit);
+        return code?response(200,code):response(404,"Crédito no disponible.");
+      }
+      const config=data.booking.mode?paymentConfig():null;
+      if(data.booking.mode && !config)return response(404,"Operación no disponible.");
+      const result=await reserveWithDeposit(db,token,data.booking,config?{ip,gateway:provider(config)}:undefined);
+      if(result && "unavailable" in result)
+        return response(409,"No pudimos abrir el pago. Consultá Mis turnos antes de intentar otra reserva.");
+      if(result && "checkout" in result)return response(200,"Pendiente de pago de prueba.",result);
+      return result?response(200,"Turno de prueba registrado.",result):response(401,"Ingresá de nuevo a Mis turnos.");
+    }
     if(!await allowed("manage:ip",ip,100))return response(429,"Esperá antes de volver a intentarlo.");
-    const {ref,version,start}=data;
-    if(!await manage(db,token,{ref,version,start}))return response(401,"Ingresá de nuevo para continuar.");
+    const {ref,version,start,acceptLoss}=data;
+    if(!await manage(db,token,{ref,version,start,acceptLoss}))return response(401,"Ingresá de nuevo para continuar.");
     return response(200,start?"Turno reprogramado.":"Turno cancelado.");
   }catch(error){
     const code=(error as {cause?:{code?:string}})?.cause?.code;
+    if(data.action==="deposit" && code==="TB429")return response(429,"Ya hay reservas pendientes. Revisá Mis turnos.");
+    if(data.action==="deposit" && ["42501","TB409","23P01","23514","23505"].includes(code??""))
+      return response(409,"Revisá tu sesión, el crédito y el horario. No se registró una nueva reserva.");
     if(data.action==="manage" && ["42501","TB409","23P01","23514"].includes(code??""))
       return response(409,"No se pudo modificar el turno. Actualizá la agenda y revisá el horario.");
     return response(503,"No pudimos completar la operación. Intentá nuevamente.");

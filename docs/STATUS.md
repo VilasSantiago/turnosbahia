@@ -6,8 +6,9 @@
 - **Responsabilidades desde el 17/12/2026.** Codex dirige la arquitectura, implementa, prueba y documenta. Gemini en Antigravity audita de forma independiente. El desarrollador humano decide el alcance y aprueba cada fase.
 - **Fases 2.5, 3 y 4 · Cerradas localmente el 22/12/2026.** [Entrega de Codex](#7-correcciones-de-fases-3-y-4) y [reauditoría favorable de Gemini](REVIEW.md#re-auditoría-focalizada-de-fases-25-3-y-4--22-de-diciembre-de-2026). Sin hallazgos críticos, altos ni medios abiertos. Deuda opcional de esta revisión en `2.5-L02` y `F4-L01` a `F4-L03`.
 - **Fase 5A y MVP 1A cerrados el 23/12/2026 por aprobación del responsable.** [Entrega de Codex](#fase-5a--portal-de-clientes) y [dictamen favorable de Gemini](REVIEW.md). Gemini completó la validación en Chromium y la auditoría de seguridad. Solo quedan dos observaciones opcionales, `5A-L01` y `5A-L02`.
-- **Fase 5B · Créditos de seña.** Continuación autorizada el 23/12/2026. P3 ratificada con el vencimiento original. Falta documentar la revisión jurídica. Sin cobros reales.
-- **Git.** El commit de cierre de 2.5 a 4 es `012addd`, hijo de `d3f024b`. Se creó en una copia local aislada porque el entorno impidió escribir en `.git`. El árbol principal conserva todos los cambios, incluida 5A sin commit. Mientras no se incorpore el cierre, distinguir las dos entregas. Quedan fuera del commit las imágenes de `generated_images/` y las copias `.txt` de auditoría. Sin push ni despliegue.
+- **Fase 5B · Cerrada localmente.** Aprobación humana y [dictamen técnico favorable de Gemini](REVIEW.md) el 23/12/2026. La observación opcional `5B-L03` se corrigió junto con Fase 6 y espera validación en Chromium.
+- **Fase 6 · READY_FOR_GEMINI_REVIEW.** [Correcciones del dictamen conjunto](#correcciones-de-la-auditoría-conjunta). Solo pruebas sintéticas locales. Pendientes la reauditoría y la aprobación humana del cierre. Sin credenciales externas, cobros ni habilitación pública.
+- **Git.** La base actual del repositorio principal es `bbc50de` (Fase 5A), hijo de `d3f024b`. El cierre aislado `012addd` queda como referencia histórica. El árbol estaba limpio al comenzar 5B. Esta entrega queda sin commit, push ni despliegue.
 
 **Para retomar.** Seguir [AGENTS.md §2.4](../AGENTS.md#24-entrega-y-auditoría-diferencial-por-fase). Actualizar esta cabecera y enlazar la última entrega y su dictamen. Los estados de entregas anteriores y del historial indican el momento en que se emitieron.
 
@@ -51,7 +52,7 @@
 - **Validación remota de GitHub Actions:** pendiente de primer push/ejecución remota autorizada sobre runners `ubuntu-latest`.
 - **Validación en Supabase Cloud (pendiente antes de despliegue productivo):** verificar `ADR-014`, migraciones `0003`–`0015` y replicar `supabase/config.toml` (`max_enrolled_factors = 2`, política de contraseñas) en Supabase Cloud; **no se afirma compatibilidad Cloud sin prueba directa previa a producción** (ver [docs/DECISIONS.md](DECISIONS.md)).
 - **Inventario histórico de factores verificados:** diferido por decisión explícita (detección de sustitución externa 1-a-1 entre operaciones cerradas).
-- **Antes de Fase 5B.** Dictamen jurídico sobre créditos, cancelaciones, restitución y consentimiento. P3 ya fue ratificada en [ADR-022](DECISIONS.md).
+- **Antes de usar datos reales para créditos, activar el flujo público o realizar cobros.** Dictamen jurídico sobre créditos, cancelaciones, restitución y consentimiento. P3 ya fue ratificada en [ADR-022](DECISIONS.md).
 - **SMTP Resend para Supabase Auth y programador/retención (antes de usuarios/datos reales):** Configurar SMTP Resend para correos externos de Auth (previa autorización), validar programador externo a Vercel Hobby y aprobar plazos de retención (Ley 25.326).
 - **Deuda técnica `LOW` no bloqueante registrada en cierre de Fase 2.3 ([docs/REVIEW.md](REVIEW.md)):**
   - **`2.3-L01`:** En `src/db/promote-admin.ts`, distinguir el rechazo del trigger `profiles_prevent_admin_with_memberships` de otros errores PostgreSQL `42501` de permisos mediante un identificador específico para preservar diagnósticos distintos.
@@ -132,11 +133,11 @@ Instaladas con `npm ci --ignore-scripts` (versiones exactas en [package.json](..
 | H-04 | Seguridad §2 | **Validado en Fases 2.2 y 2.3** (RBAC centralizado, `validateActorContext`, aislamiento anti-IDOR entre 2 locales y entre 2 agendas `staff` del mismo local en BD + app, fail-closed al desactivar profesional). |
 | H-05 | [Arquitectura §§7–8](ARCHITECTURE.md) | **Contrato y ejecutor local validados en Fase 2.4 (`ADR-018`)**: `POST /api/internal/cron/notifications` protegido con `CRON_SECRET` en tiempo constante + ejecutor CLI local `src/db/run-notifications-worker.ts` desacoplado de Vercel Hobby. **Pendiente antes de entrega real:** aprovisionar el programador externo (p. ej. Supabase Cron) y credenciales Resend autorizadas en staging/producción. |
 | H-06 | Base de datos §4.2 | Pendiente (Fase 3/4): probar carreras entre modificaciones y reservas (`btree_gist` validado en Fase 1). |
-| H-07 | Arquitectura §5.1 | Pendiente (Fase 5B): probar dos créditos y reversión completa. |
-| H-08 | Seguridad §3.2 | Pendiente (Fase 5B): verificar descifrado autorizado y purga. |
-| H-09 | Arquitectura §6 | Pendiente (Fase 6): simular eventos interrumpidos y repetidos. |
-| H-10 | Arquitectura §6 | Pendiente (Fase 6): conciliar pagos tardíos, dobles y reversos. |
-| H-11 | [Producto §4.3](PRODUCT.md) | Pendiente (previo a Fase 5B): revisión jurídica. |
+| H-07 | Arquitectura §5.1 | 5B local. Dos créditos, canje concurrente y reversión completa verificados. |
+| H-08 | Seguridad §3.2 | 5B local. Descifrado exclusivo del titular y purga verificados. |
+| H-09 | Arquitectura §6 | Fase 6 local. Verificados duplicados, lease vencido, rollback y recuperación. |
+| H-10 | Arquitectura §6 | Fase 6 local. Probados pago tardío con conflicto, doble pago y contracargo mediante API simulada. |
+| H-11 | [Producto §4.3](PRODUCT.md) | Diferido el 23/12 para la simulación local. Revisión jurídica pendiente antes del uso real. |
 | M-01 | Producto §3.1 | Pendiente (previo a Fase 4): ratificar P1. |
 | M-02 | Producto §3.2 | P2 probada con turnos futuros, conservación de historial y desactivación. Pendientes señas y créditos en MVP 1B. |
 | M-03 | Arquitectura §5.4 | Altas, cancelación profesional, asistencia, ausencia y expiración probadas. Portal sin seña probado en 5A. Las transiciones de pago siguen pendientes. |
@@ -152,9 +153,59 @@ Instaladas con `npm ci --ignore-scripts` (versiones exactas en [package.json](..
 
 ---
 
-## Fase 5B — Preparación de créditos de seña
+## Fase 6 — Mercado Pago en pruebas locales
 
-**Alcance y dependencias del 23/12/2026.** RF-03, RF-16 a RF-19 y RF-23. P3 ratificada en [Producto](PRODUCT.md). Simular señas solo con datos de prueba. Mercado Pago, fondos y webhooks quedan para Fase 6. Falta la revisión jurídica de cancelaciones, restituciones, excepciones y consentimiento.
+### Correcciones de la auditoría conjunta
+
+**READY_FOR_GEMINI_REVIEW · 23/12/2026.** Implementa Codex, reaudita Gemini. Base `bbc50de` con entregas de 5B y 6 sin commit. [Dictamen a contrastar](REVIEW.md). La migración nueva `0021_payment_review_guards.sql` conserva `0018` a `0020`. Revisar también los módulos y pruebas sin seguimiento.
+
+- **F6-H01.** Identificar el intento por referencia y receptor permite reconocer contracargos, devoluciones y pagos adicionales al reconectar. Un cobro nuevo requiere coincidencia de ambas generaciones con la cuenta activa. Probados el bloqueo y la purga del crédito, el rechazo de su canje y de un cobro de la generación anterior, la alerta al dueño y la devolución sin referencia de un pago ya identificado. Tres eventos históricos de prueba quedaron en cola para verificar al reconectar, sin atribuirles un estado financiero por el webhook.
+- **F6-M01.** La confirmación, el recordatorio y el crédito por conflicto tardío usan la identidad vigente bloqueada en la misma transacción. Verificados los destinatarios de los tres sobres cifrados tras cambiar el correo con doble OTP.
+- **F6-M02.** Se resolvieron rechazos definitivos sin pagos, incluidos los históricos. Los abandonos tienen consultas espaciadas y ventana local de 24 horas desde el vencimiento según [ADR-024](DECISIONS.md#adr-024--mercado-pago-en-entorno-sintético). Se comprobaron rechazo sin búsqueda, recuperación de timeout, error frente a resultado vacío y webhook tardío después de resolver el abandono.
+- **F6-M03 y F6-L01 a L03.** Nulos del proveedor normalizados. Auditoría de restitución según el estado persistido. Índice de incidencias abiertas y redacción de `verifier`. El rechazo definitivo de una renovación invalida solo su asignación vigente. Los webhooks firmados de cuentas conocidas desconectadas se guardan antes del HTTP 200 y se verifican al reconectar. Probados con proveedor simulado.
+- **5B-L03.** En `admin-mfa.spec.ts` y `catalog-flow.ts` el mensaje de registro se selecciona por rol y texto para excluir el indicador de desarrollo. Espera validación interactiva con `F5B_UI=1` en ambos perfiles.
+- **Validación.** PostgreSQL 17.12, SQL aplicado dos veces en transacción de ensayo y luego migrador local dos veces, 22 migraciones. Verificadas las ACL y `search_path` de 14 funciones. Typecheck, lint, build standalone y `git diff --check` correctos. Las cuatro rutas de pago devolvieron 404 sin caché en producción. Pagos y logger 16/16, portal con HTTP 9/9.
+- **Integración, garantías de identidad y recuperación.** Primera corrida 77/78. Falló `notification-outbox.test.ts` en la comprobación de entrega del aviso sintético del lote mixto (línea 1526), con 7 avisos pendientes al inicio. Compatible con la interferencia conocida `F4-L03`. Aislada 7/7. Tras verificar que no quedaban avisos vencidos en espera, repetición conjunta 78/78 sin modificar la prueba ni sus límites.
+- **Límites.** Global de unitarias 208/211. Tres pruebas del migrador bloqueadas por `listen EPERM` de tsx. Comprobaciones equivalentes con `node --import tsx` 3/3. Playwright standalone 10/24, recorrido adicional de 5B 0/2. En los 16 casos de navegador, macOS bloqueó Chromium antes de navegar (`bootstrap_check_in`). Repetir estas pruebas en el entorno de Gemini. Sin conexión real al proveedor, servicios externos, nuevos paquetes ni despliegue. Sigue pendiente la revisión jurídica antes de usar datos o fondos reales.
+
+### Entrega original de Fase 6
+
+**READY_FOR_GEMINI_REVIEW · 23/12/2026.** Codex implementa, Gemini audita y el responsable decide el cierre. Base `bbc50de`. La entrega anterior de 5B y el dictamen de Gemini estaban sin commit. Comparar el árbol completo con la base, incluidos los nuevos archivos de ambas fases. Mantener el informe de auditoría en [REVIEW.md](REVIEW.md).
+
+- **Decisiones.** [ADR-024](DECISIONS.md#adr-024--mercado-pago-en-entorno-sintético). Exclusivamente documentación oficial, cuentas y pagos simulados, sin instalaciones. Siguen pendientes el dictamen jurídico y la autorización para usar el proveedor externo. El flujo requiere identidad OTP sintética previa. `LOCAL_MP_SANDBOX` queda apagado.
+- **Alcance.** `0020_payment_sandbox.sql`, esquema Drizzle, contexto transaccional, `src/modules/payments/`, rutas de vinculación, callback, webhook y cron. Panel del dueño, reserva y portal. OAuth con PKCE, credenciales cifradas y renovación condicionada a la misma cuenta. Hold de 15 minutos, dos esperas por DNI o IP, preferencia sin ticket, idempotencia, verificación del pago por API, conciliación, incidencias y compensación por horario ocupado.
+- **PostgreSQL 17.** El migrador repitió la ejecución sin cambios, 21 registros hasta `0020`. Las seis tablas nuevas fuerzan RLS y no conceden DML al runtime ni al portal. Las 12 funciones `mp_*` fijan `search_path` vacío y deniegan ejecución directa a portal, anon y authenticated.
+- **Validación.** Typecheck, lint, build standalone y `git diff --check` correctos. Integración de aplicación, garantías del proveedor de identidad y recuperación 78/78 combinadas. Dos casos HTTP adicionales de reservas y portal 2/2. Tras ampliar las comprobaciones se repitieron portal 8/8 y unitarias de instrumentación, créditos y pagos 18/18. Se probaron firma, renovación, replay, lease vencido, reversión por fallo de outbox, error de preferencia, timeout, conciliación, monto insuficiente, conflicto tardío, pago doble, contracargo, límite concurrente y desvinculación. Las cuatro rutas devolvieron 404 y no-store en standalone. Forzar la activación en producción abortó el arranque con código 1.
+- **Validaciones pendientes.** Unitarias globales 206/209. Tres fallos de `migrator.test.ts` por `listen EPERM` en el IPC de tsx. Las comprobaciones equivalentes pasaron 3/3 con `node --import tsx`. Playwright 10/24, los 14 casos de Chromium bloqueados por `bootstrap_check_in` antes de navegar. Repetir las suites originales y el recorrido optativo de 5B en un equipo con permisos. Sin pruebas reales de Mercado Pago, programación externa, entrega de correo ni medición de carga.
+- **Riesgos de revisión.** Verificar cambios de cuenta durante la consulta, aviso al dueño en el panel, resolución manual de incidencias, rechazo de credenciales reales y costo de conciliación. Los límites de reintentos y de siete días son de prueba. No habilitar fondos, datos reales o Fase 7.
+
+## Fase 5B — Créditos de seña
+
+**Dictamen previo a las correcciones del 23/12/2026.** El responsable aprobó el cierre local. Gemini informó 0 hallazgos críticos, 0 altos, 2 medios y 3 bajos. Completó las pruebas antes bloqueadas en el entorno de Codex con 203/203 unitarias y 24/24 E2E en Chromium. Verificó 40/40 de integración y 7/7 del portal con HTTP. Los escenarios adicionales de PostgreSQL reprodujeron dos casos pendientes para el cierre técnico según [AGENTS.md §2.5](../AGENTS.md#25-severidad-y-cierre).
+
+- **5B-M01.** Al cancelar una reserva cuando el local ya está suspendido, cerrado o sin señas se genera un aviso de crédito disponible para un saldo en revisión. El transporte de prueba descarta estos mensajes.
+- **5B-M02.** Definir si se posterga la baja de plan con turnos que tienen una seña o crédito comprometido. La versión auditada permitía que una restitución posterior quedara inmovilizada.
+- **Siguiente fase.** Integración de Mercado Pago autorizada el 23/12/2026, sin habilitar cobros. Las observaciones `5B-L01` a `5B-L03` son opcionales.
+
+### Correcciones autorizadas del 23/12/2026
+
+**READY_FOR_GEMINI_REVIEW** · Codex, base `bbc50de`. Auditar los cambios desde la primera entrega, incluidos los archivos nuevos. La autorización humana permite continuar con 6 en paralelo a la reauditoría de 5B.
+
+- `5B-M01` y `5B-M02`. Migración aditiva `0019_credit_review_guards.sql`. Los saldos en revisión carecen de código recuperable y de aviso de disponibilidad. La cancelación avisa que el saldo está en revisión. La reducción espera también a reservas comprometidas. Probadas emisión, restitución y purga tras suspensión, retención con seña o canje y aplicación posterior en otro establecimiento.
+- `5B-L01` y `5B-L02`. Pegado con espacios, protección ante traducción, respuesta 404 previa a la validación específica al desactivar el entorno e índice completo de FK. Migrador aplicado dos veces, 2/2 de integración focalizada y 11/11 unitarias de créditos y notificaciones. Typecheck y lint correctos.
+- `5B-L03`. Recorrido de Playwright en `tests/e2e/credits-flow.ts` con alta, cancelación, revelado y ocultación, pegado, canje y confirmación de pérdida. Requiere desarrollo local con `LOCAL_CREDIT_SANDBOX=1 APP_URL=http://127.0.0.1:3156 npm run dev -- --hostname 127.0.0.1 --port 3156`. En otra terminal con las variables de pruebas locales, ejecutar `F5B_UI=1 PLAYWRIGHT_BASE_URL=http://127.0.0.1:3156 npm run test:e2e -- admin-mfa.spec.ts -g "flujo completo" --workers=1 --retries=0`. En el entorno de Codex falló FSEvents, se verificó el servidor con webpack y la ruta rechazó acceso sin sesión. Ambos Chromium quedaron bloqueados antes de navegar por `bootstrap_check_in`. Repetir en el equipo del auditor.
+
+### Entrega original
+
+**READY_FOR_GEMINI_REVIEW** · 23/12/2026 · Implementó Codex · Audita Gemini · Base `bbc50ded6f1439bb4436891d7aac0aec5951161f`. Incluir en la revisión los archivos nuevos de `src/modules/credits/`, `src/modules/portal/session.ts`, `0018_deposit_credits.sql` y `tests/unit/credits.test.ts`.
+
+- **Decisión y alcance.** RF-03, RF-16 a RF-19 y RF-23 en simulación local ([ADR-023](DECISIONS.md)). P3 conserva el vencimiento original. Se necesita un local de prueba habilitado por migrador, plan Ilimitado activo, aceptación del dueño, sesión OTP previamente vinculada con correo `@example.com` y aceptación del cliente. No hay credenciales, llamadas de pago ni cambios de dependencias.
+- **Control técnico.** Migración ensayada dos veces con rollback y migrador ejecutado dos veces en PostgreSQL 17 local, 19 migraciones. Comprobados RLS forzada, privilegios y `search_path`. La ruta de revelado devuelve 404 y `no-store` en standalone. Revisar la separación de la reserva común y la simulada, idempotencia, sellado diferido, conservación del saldo en revisión y exclusión de avisos sintéticos del transporte.
+- **Pruebas.** TypeScript, lint, compilación standalone y `git diff --check` correctos. Unitarias 200/203. Las tres de CLI impedidas por `listen EPERM` en el IPC de `tsx` pasaron en comprobaciones equivalentes con `node --import tsx`. Playwright sin reintentos 10/24. Chromium no arrancó en 14 casos por `bootstrap_check_in` de macOS. Repetir las suites nativas y verificar la UI de 5B en desarrollo antes del cierre.
+- **Integración.** Última corrida conjunta de aplicación, garantías de proveedor y recuperación con `F5_HTTP=1` en verde, 77/77 en 14 archivos. Pruebas específicas de 5B con la comprobación adicional del cierre de suscripción, 2/2. Verificación SQL sin avisos simulados enviados ni copias recuperables en estados terminales. La primera corrida tuvo 76/77 por un aviso faltante en un lote compartido (antecedente F4-L03). Outbox aislado 7/7. Otra corrida tuvo 76/77 por acumulación de intentos en la IP local (429). Se aisló la IP sintética por corrida sin alterar los límites y se verificó el rechazo del intento 41. Portal con `F5_HTTP=1` 7/7.
+- **Límites.** Sin incorporación inicial de clientes con pago, resolución automática de saldo en revisión, recuperación con claves antiguas ni proveedor de pagos. El cambio de versión de clave rechaza el descifrado hasta disponer de la clave correcta. Se comprobó la inmovilización del saldo por cierre de suscripción dentro de una transacción revertida y la suspensión por moderación en el flujo completo. Sin activación pública hasta revisión jurídica. Fase 6 sin iniciar.
+
+### Criterios para la auditoría
 
 | Caso de prueba | Resultado exigido |
 | --- | --- |
@@ -349,3 +400,11 @@ Next.js arrancó en desarrollo con Turbopack y la opción de sondeo para entorno
 | 2026-12-22 | Codex → Gemini | Portal 5A sin seña y política P3 documentada. 5B queda pendiente por decisión del responsable. | READY_FOR_GEMINI_REVIEW |
 | 2026-12-22 | Gemini → Humano | Auditoría favorable de 5A y verificación del paquete de cierre de 2.5 a 4. | Pendiente de aprobación humana |
 | 2026-12-23 | Humano → Codex | Cierre aprobado del MVP 1A y continuidad hacia créditos de seña. | 5A cerrada |
+| 2026-12-23 | Humano → Codex | Revisión jurídica diferida para desarrollo sintético local según ADR-023. | Sin habilitación pública |
+| 2026-12-23 | Codex → Gemini | Créditos, reservas y cancelaciones de 5B contra `bbc50de`. | READY_FOR_GEMINI_REVIEW |
+| 2026-12-23 | Gemini → Humano | Auditoría independiente de 5B en [REVIEW.md](REVIEW.md). | Condicionada a 5B-M01 y 5B-M02 |
+| 2026-12-23 | Humano → Codex | Aprobación humana del cierre local de 5B. | Registrada, con condiciones técnicas pendientes |
+| 2026-12-23 | Humano → Codex | Autoriza corregir 5B e iniciar Fase 6 solo con documentación oficial de la API. | Entorno sintético |
+| 2026-12-23 | Codex → Gemini | Correcciones 5B-M01, M02, L01 a L03 y circuito de pagos local. Base `bbc50de`. | READY_FOR_GEMINI_REVIEW |
+| 2026-12-23 | Gemini → Humano | [Dictamen conjunto](REVIEW.md) favorable en 5B y condicionado en 6. | 5B cerrada localmente |
+| 2026-12-23 | Codex → Gemini | Correcciones autorizadas F6-H01, F6-M01 a M03, F6-L01 a L03 y 5B-L03. | READY_FOR_GEMINI_REVIEW |

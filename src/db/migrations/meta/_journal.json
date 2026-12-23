@@ -127,6 +127,34 @@
       "when": 1766423000000,
       "tag": "0017_portal_email_privacy",
       "breakpoints": false
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1766424000000,
+      "tag": "0018_deposit_credits",
+      "breakpoints": false
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1766425000000,
+      "tag": "0019_credit_review_guards",
+      "breakpoints": false
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1766426000000,
+      "tag": "0020_payment_sandbox",
+      "breakpoints": false
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1766427000000,
+      "tag": "0021_payment_review_guards",
+      "breakpoints": false
     }
   ]
 }

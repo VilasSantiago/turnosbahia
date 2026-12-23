@@ -1,4 +1,4 @@
-import { dailyAvailability, type Busy, type Shift } from "@/modules/availability/engine";
+import { dailyAvailability, type Busy, type Shift, type DayInput } from "@/modules/availability/engine";
 
 export interface Extra {id:string; name:string; price:string; duration:number}
 export interface Offer {
@@ -13,12 +13,12 @@ export interface Profile extends Rules {
 }
 export type Day = { now:number; special:Shift[]|null; busy:Busy[] };
 export function available(rules:Rules, offer:Offer, day:Day, date:string, extras:string[],
-  source:"online"|"manual_walkin"="online") {
+  source:"online"|"manual_walkin"="online",deposit:DayInput["service"]["deposit"]=null) {
   const addons = offer.extras.filter(a=>extras.includes(a.id));
   if (addons.length!==extras.length) throw new RangeError("Revisá los adicionales.");
   return dailyAvailability({
     timezone:rules.timezone,notice:source==="manual_walkin"?0:rules.notice,advance:rules.advance,interval:rules.interval,
     date, weekly:offer.weekly, exception:day.special ?? undefined, now:day.now, busy:day.busy,
-    service:{duration:offer.duration, buffer:offer.buffer, pricing:offer.pricing, price:offer.price, deposit:null},addons,
+    service:{duration:offer.duration, buffer:offer.buffer, pricing:offer.pricing, price:offer.price, deposit},addons,
   });
 }

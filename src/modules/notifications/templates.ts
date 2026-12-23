@@ -127,9 +127,11 @@ export function renderNotificationEmail(
       const body = [
         `Tu turno para <strong>${escapeHtml(payload.serviceName)}</strong> en <strong>${escapeHtml(payload.establishmentName)}</strong> (${escapeHtml(payload.startsAtLocalLabel)}) fue cancelado por ${actorText}.`,
       ];
-      if (payload.creditIssued) {
+      const review="El saldo de tu seña quedó en revisión. Contactá al establecimiento para resolverlo.";
+      if (payload.creditReview) body.push(review);
+      else if (payload.creditIssued) {
         body.push(
-          "Por corresponder según la política aceptada, se emitió un código de crédito por 30 días corridos que cubre el 100% de tu próxima seña en el mismo establecimiento.",
+          "Consultá el crédito y su vencimiento en Mis turnos. Cubre el 100% de tu próxima seña en este local. Si se restituyó, conserva el vencimiento original.",
         );
       }
       const text = [
@@ -137,9 +139,9 @@ export function renderNotificationEmail(
         `Servicio: ${payload.serviceName}`,
         `Horario original: ${payload.startsAtLocalLabel}`,
         `Cancelado por: ${actorText}`,
-        ...(payload.creditIssued
+        ...(payload.creditReview ? [review] : payload.creditIssued
           ? [
-              "Se emitió un código de crédito válido por 30 días corridos para tu próxima seña en el mismo establecimiento.",
+              "Consultá tu crédito en Mis turnos. Si se restituyó, conserva el vencimiento original.",
             ]
           : []),
       ].join("\n");
@@ -187,11 +189,11 @@ export function renderNotificationEmail(
       const html = wrapHtmlLayout("Tenés un código de crédito disponible", [
         `Se generó tu código de crédito para <strong>${escapeHtml(payload.establishmentName)}</strong>:`,
         `<strong style="font-size:18px;letter-spacing:2px;">${escapeHtml(payload.creditCode)}</strong>`,
-        `Válido hasta <strong>${escapeHtml(payload.expiresAtLocalLabel)}</strong> (30 días corridos). Cubre el 100% de tu próxima seña en el mismo establecimiento, incluso ante aumentos de precio.`,
+        `Válido hasta <strong>${escapeHtml(payload.expiresAtLocalLabel)}</strong> (30 días corridos desde la emisión original). Cubre el 100% de tu próxima seña en el mismo establecimiento, incluso ante aumentos de precio.`,
       ]);
       const text = [
         `Código de crédito para ${payload.establishmentName}: ${payload.creditCode}`,
-        `Válido hasta: ${payload.expiresAtLocalLabel} (30 días corridos).`,
+        `Válido hasta: ${payload.expiresAtLocalLabel} (30 días corridos desde la emisión original).`,
         "Cubre el 100% de tu próxima seña en el mismo establecimiento, incluso si aumentó el valor.",
       ].join("\n");
       return { subject, html, text };

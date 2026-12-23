@@ -4,6 +4,9 @@ import { CalendarDays, List, ScanEye, CalendarRange, UsersRound } from "lucide-r
 import { BackLink, planNames, Shell, statuses } from "@/components/management/bahia";
 import { AddProfessional, Agenda, Availability, Catalog } from "@/components/management/catalog";
 import { Calendar, Customers } from "@/components/bookings/calendar";
+import {accountSummary} from "@/modules/payments/accounts";
+import {paymentConfig} from "@/modules/payments/provider";
+import {PaymentLink} from "@/components/management/payment-link";
 import { getRuntimeDb } from "@/db";
 import { utcToLocalParts } from "@/lib/time";
 import { loadWorkspace } from "@/modules/catalog/repo";
@@ -27,6 +30,7 @@ export default async function WorkspacePage({params,searchParams}:{
     throw error;
   });
   const {selected,shop,people,owner}=view;
+  const payments=owner && paymentConfig()?await accountSummary(getRuntimeDb(),user,String(shop.id)):null;
   const tabs=[
     ...(owner ? [{value:"servicios",label:"Servicios",Icon:List}] : []),
     {value:"horarios",label:"Horarios",Icon:CalendarDays},
@@ -46,6 +50,14 @@ export default async function WorkspacePage({params,searchParams}:{
     </div>
     <div className="bh-work">
       <aside className="bh-stack">
+        {payments && <section className="bh-card bh-stack">
+          <h2>Mercado Pago · Pruebas</h2>
+          {payments.conflicts>0 && <p role="status">Pagos tardíos con horario ocupado y crédito emitido: {payments.conflicts}.</p>}
+          {payments.review>0 && <p role="alert">Pagos que requieren revisión: {payments.review}.</p>}
+          {payments.connected || (view.plan==="unlimited" && shop.moderationStatus==="approved")
+            ?<PaymentLink shop={String(shop.id)} connected={payments.connected}/>
+            :<p>La vinculación requiere un local aprobado con plan Ilimitado.</p>}
+        </section>}
         <nav aria-label="Agendas" className="bh-card bh-stack">
           <h2>Agendas</h2>
           <div className="bh-people">{people.map(person=>

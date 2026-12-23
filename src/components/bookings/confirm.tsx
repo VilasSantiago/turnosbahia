@@ -19,13 +19,14 @@ export function QuoteForm({action,controls,children}:{action:string;controls:Rea
 
 type Selection=Omit<BookingInput,"name"|"email"|"phone"|"dni"|"start">;
 
-export function Confirm({selection,slots,at,manual,summary}:{
-  selection:Selection; slots:{start:string;label:string}[]; at?:string; manual:boolean; summary:string;
+export function Confirm({selection,slots,at,manual,summary,checkout=false,deposit=0,cancellation}:{
+  selection:Selection; slots:{start:string;label:string}[]; at?:string; manual:boolean; summary:string;checkout?:boolean;deposit?:number;cancellation?:number;
 }) {
   const [pending,setPending]=useState(false);
   const [error,setError]=useState("");
   const [replayed,setReplayed]=useState(false);
   const [done,setDone]=useState("");
+  const [redeem,setRedeem]=useState(false);
   const [start,setStart]=useState(at ?? "");
   const router=useRouter();
   async function submit(event:FormEvent<HTMLFormElement>) {
@@ -34,11 +35,15 @@ export function Confirm({selection,slots,at,manual,summary}:{
     setError("");setPending(true);
     const data=Object.fromEntries(new FormData(event.currentTarget));
     try {
-      const response=await fetch("/api/bookings",{method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({...selection,...data,manual})});
+      const response=await fetch(deposit?"/api/portal":"/api/bookings",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify(deposit?{action:"deposit",booking:{...selection,...data,deposit,...(checkout && !redeem?{mode:"checkout"}:{})}}:{...selection,...data,manual})});
       const result=await response.json();
+      if(response.ok && result.checkout){
+        window.location.assign(result.checkout);
+        return;
+      }
       if (response.ok && result.reference) {setReplayed(result.replayed===true);setDone(result.reference);}
-      else setError(result.error || "No pudimos confirmar el turno.");
+      else setError(result.message || result.error || "No pudimos confirmar el turno.");
     } catch {
       setError("Se perdió la conexión. Volvé a confirmar con los mismos datos para consultar el resultado.");
     } finally {setPending(false);}
@@ -48,11 +53,11 @@ export function Confirm({selection,slots,at,manual,summary}:{
     <h2><CheckCircle2 aria-hidden="true"/>{replayed?"Solicitud ya registrada":"Turno registrado"}</h2>
     {replayed && <p>Recuperamos el código original. Si el turno cambió, consultá su estado con el local.</p>}
     <p>{summary} · {time} h</p><p>Guardá el código de la reserva</p><strong>{done}</strong>
-    {!manual && <Link href="/mi-turno" className="bh-button">Vincular a mis turnos</Link>}
+    {!manual && <Link href="/mi-turno" className="bh-button">{deposit?"Ver mis turnos":"Vincular a mis turnos"}</Link>}
     {manual && <button type="button" className="bh-button" onClick={()=>router.refresh()}>Actualizar calendario</button>}
   </section>;
   // El método POST impide que los datos personales lleguen a la URL incluso antes de la hidratación.
-  return <form className="bh-stack" method="post" action="/api/bookings" onSubmit={submit}>
+  return <form className="bh-stack" method="post" action={deposit?"/api/portal":"/api/bookings"} onSubmit={submit}>
     <fieldset disabled={pending} className="bh-stack">
       <legend className="tb-legend">2. Elegí el horario</legend>
       <div className="tb-slots">{slots.map(s=><label key={s.start}>
@@ -68,10 +73,28 @@ export function Confirm({selection,slots,at,manual,summary}:{
         <label>Correo electrónico<input type="email" autoComplete={manual?"off":"email"} name="email" maxLength={254} required/></label>
         <label>Teléfono<input type="tel" autoComplete={manual?"off":"tel"} name="phone" maxLength={32} required/></label>
       </div>
-      <div className="bh-note"><strong>{summary} · {time} h</strong><br/>Sin seña. El pago se acuerda con el local.</div>
+      <div className="bh-note"><strong>{summary} · {time} h</strong><br/>
+        {deposit?<>Seña de prueba de {new Intl.NumberFormat("es-AR",{style:"currency",currency:"ARS"}).format(deposit/100)} · Sin cobro real</>:
+          "Sin seña. El pago se acuerda con el local."}</div>
+      {deposit>0 && <>
+        <p>Usá datos ficticios y el correo @example.com verificado en <Link href="/mi-turno">Mis turnos</Link>.</p>
+        <label>Cómo cubrir la seña
+          <select value={redeem?"credit":"simulate"} onChange={e=>setRedeem(e.target.value==="credit")}>
+            <option value="simulate">{checkout?"Mercado Pago de prueba · 15 minutos":"Simular un pago"}</option>
+            <option value="credit">Usar un crédito del local</option>
+          </select>
+        </label>
+        {redeem && <label>Código de crédito<input name="code" placeholder="TB-XXXX-XXXX" required autoComplete="off"
+          autoCapitalize="characters" minLength={12} maxLength={16} spellCheck={false}/></label>}
+        <label className="bh-check"><input key={redeem?"redeem":"pay"} type="checkbox" required name="consent" value="p3-local-v1"/>
+          Acepto que no hay reembolso en dinero. Si cancelo con al menos {cancellation} h de anticipación o cancela el local,
+          recibo un crédito por 30 días que cubre toda la próxima seña en este local, incluso si aumenta.
+          Si usé un crédito, recupero el mismo con su vencimiento original. Fuera de plazo pierdo la seña.
+        </label>
+      </>}
       <small>Usamos el DNI para identificar al cliente en este establecimiento. La reserva queda sujeta a disponibilidad hasta la confirmación.</small>
       <button type="submit" disabled={pending} className="bh-button"><CalendarCheck2 size={20} aria-hidden="true"/>
-        {pending?"Confirmando…":manual?"Registrar turno":"Confirmar turno"}</button>
+        {pending?"Confirmando…":manual?"Registrar turno":checkout && deposit && !redeem?"Ir al pago de prueba":"Confirmar turno"}</button>
     </fieldset>}
     {error && <div role="alert" className="bh-stack"><p className="bh-error">{error}</p>
       <button className="bh-button bh-secondary" type="button" onClick={()=>router.refresh()}>Volver a consultar horarios</button></div>}

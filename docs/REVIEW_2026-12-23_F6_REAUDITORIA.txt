@@ -1,0 +1,101 @@
+================================================================================
+TURNOS BAHIA — RESUMEN DE RE-AUDITORIA INDEPENDIENTE (FASE 6 + 5B-L03)
+================================================================================
+Fecha:           2026-12-23
+Alcance:         Re-auditoria focalizada de correcciones de Fase 6 (F6-H01,
+                 F6-M01..M03, F6-L01..L03, migracion 0021_payment_review_guards.sql)
+                 y 5B-L03 (tests/e2e/credits-flow.ts + selectores status)
+Base:            bbc50de (entregas acumuladas de 5B + 6 sin commit; 0 deps nuevas)
+Implementador:   Codex (GPT)
+Auditor:         Antigravity (Gemini)
+Informe formal:  docs/REVIEW.md
+Dictamen final:  APROBACION TECNICA FAVORABLE PARA EL CIERRE LOCAL DE FASE 6
+                 (Y RATIFICACION DE FASE 5B), SUJETO A APROBACION HUMANA
+                 (0 CRITICAL, 0 HIGH, 0 MEDIUM; solo 5B-L03 LOW opcional)
+
+--------------------------------------------------------------------------------
+1. VERIFICACION POR ID (F6 + 5B-L03)
+--------------------------------------------------------------------------------
+RESUELTOS:
+- F6-H01 [HIGH]   — RESUELTO. 0021 (mp_apply L180-288) busca payment_attempts por
+  (external_reference, expected_collector_id) sin account_generation, mantiene
+  generation_mismatch para cobros nuevos, bloquea deposit_credits con FOR UPDATE y
+  purga el codigo. Probe F6-1 en PG 17.12: tras reconectar G1->G2 y recibir
+  charged_back -> payment_incidents=[{reason:'reversal'}], review_required=true,
+  has_code=false, accountSummary.review=1 y canje rechazado con TB409.
+- F6-M01 [MEDIUM] — RESUELTO. 0021 (mp_apply L233-234, 245, 268, 274) lee
+  client_identities.email_normalized FOR SHARE para confirmacion, recordatorio y
+  credito tardio. Probe F6-2 en PG 17.12: noticeRecipient === newEmail
+  (sentToStaleOldEmail=false).
+- F6-M02 [MEDIUM] — RESUELTO. 0021 resuelve rechazos definitivos (14 historicos +
+  mp_preference outcome='rejected'), prioriza inciertos sobre abandonos expired
+  en mp_due con backoff (10m->30m->2h->6h) y cierra abandonos vacios tras 24h con
+  mp_search_result. Probe F6-3 en PG 17.12: PreferenceRejected nace resolved,
+  searchCallsForRejected=0 y 0 falsas alertas en accountSummary.review.
+- F6-M03 [MEDIUM] — RESUELTO. provider.ts (L55-56) acepta nullish en
+  external_reference y transaction_amount_refunded. Probe F6-4 y payments.test.ts:
+  nullRefunded='OK', nullExternalRef='OK'.
+- F6-L01 [LOW]    — RESUELTO. 0021 L327 audita c.review_required en credit_after_cancel.
+- F6-L02 [LOW]    — RESUELTO. 0021 L2-3 crea mp_unresolved_incidents; logger.ts
+  redacta verifier (logger.test.ts OK).
+- F6-L03 [LOW]    — RESUELTO. RefreshRejected en 400 invalid_grant invalida la
+  asignacion a status='error' en mp_token; webhooks/mercadopago usa signed_webhook
+  devolviendo 200 y difiriendo el reclamo en mp_claim hasta reconexion.
+
+ABIERTO (LOW OPCIONAL — NO BLOQUEANTE):
+- 5B-L03 [LOW]    — AVANCE PARCIAL. Los selectores getByRole('status').filter(...)
+  resolvieron la colision con Next.js DevTools y el flujo alcanzo exerciseCredits()
+  (alta servicio con sena, reserva simulada, cancelacion y carga de
+  /mi-turno?estado=cancelado). Sin embargo, en credits-flow.ts:60-62 Playwright
+  hace clic en "Ver codigo" antes de que React hidrate ShowCredit tras
+  window.location.replace() (0 POST /api/portal en el log de next dev),
+  expirando el timeout de 120s (0/2). No bloquea cierre local de 5B ni de 6.
+
+--------------------------------------------------------------------------------
+2. TESTS Y VALIDACIONES EJECUTADAS (RE-AUDITORIA GEMINI)
+--------------------------------------------------------------------------------
+PASADOS (0 FALLOS EN SUITES OBLIGATORIAS):
+- package.json / package-lock.json: sin cambios (0 deps nuevas); 0018-0020 intactas.
+- npm run typecheck:                OK (0 errores).
+- npm run lint:                     OK (0 errores).
+- git diff --check:                 OK (limpio).
+- npm run test:unit:                211/211 PASADOS (29 archivos, incluidos 4/4
+                                    nativos de migrator.test.ts, 8/8 payments.test.ts
+                                    y logger.test.ts).
+- npm run db:migrate (x2):          OK, idempotente (22 migraciones 0000-0021).
+- Auditoria SQL 0021 (PG 17.12):    OK — 14 funciones con owner=turnosbahia_migrator,
+                                    SECURITY DEFINER, search_path="" y ACLs exactas
+                                    (mp_search_result solo turnosbahia_app); indice
+                                    mp_unresolved_incidents presente; 14/14 rechazos
+                                    historicos en resolved.
+- Integracion focalizada (PG 17):   27/27 PASADOS:
+                                    * tests/integration/portal.test.ts: 8/8
+                                    * tests/integration/bookings.test.ts: 9/9
+                                    * tests/integration/management.test.ts: 10/10
+- Sondas independientes PG 17:      4/4 OK (F6-1, F6-2, F6-3, F6-4 resueltos).
+- npm run build (standalone):       OK (+ copia .next/static).
+- npm run test:e2e -- --retries=0:  24/24 PASADOS (desktop y mobile Chromium, 1.1m).
+
+FALLIDOS (SOLO RECORRIDO OPTATIVO LOW):
+- F5B_UI=1 (next dev :3156):        0/2 por clic previo a hidratacion en
+                                    credits-flow.ts:60 (5B-L03).
+
+--------------------------------------------------------------------------------
+3. INDICACIONES PROXIMAS A DESARROLLAR
+--------------------------------------------------------------------------------
+PASO 1 — Cierre local y commit de Fases 5B y 6 (previa autorizacion humana):
+  1. Con aprobacion del desarrollador humano, consolidar cierre de Fase 5B y Fase 6
+     en docs/STATUS.md (registrando 5B-L03 como deuda LOW opcional junto con las
+     demas observaciones LOW heredadas).
+  2. Verificar inventario Git (decidiendo si se versionan o ignoran los resumenes
+     docs/REVIEW_*.txt) y ejecutar el commit local autorizado (sin push ni despliegue).
+
+PASO 2 — Antes de Fase 7, prueba externa de Mercado Pago o activacion publica:
+  1. Completar la revision juridica pendiente (H-11: Ley 24.240 / Ley 25.326,
+     ADR-023 / ADR-024) antes de aceptar datos reales o mover fondos.
+  2. Solicitar autorizacion explicita para iniciar Fase 7 (hardening E2E completo,
+     auditoria integral web-design-guidelines + insecure-defaults y preparacion de
+     piloto en Bahia Blanca) y/o pruebas externas con cuentas de prueba reales de MP.
+  3. Opcional en Fase 7: estabilizar 5B-L03 (esperar hidratacion antes de hacer clic
+     en "Ver codigo" en tests/e2e/credits-flow.ts).
+================================================================================

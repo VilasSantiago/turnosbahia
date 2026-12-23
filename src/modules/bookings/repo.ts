@@ -1,4 +1,5 @@
 import "server-only";
+import {deliver,type Delivery} from "@/modules/credits/delivery";
 import { sql } from "drizzle-orm";
 import type { RuntimeDb } from "@/db";
 import { runWithActorContext, runWithNotificationWorkerContext } from "@/db/context";
@@ -74,8 +75,8 @@ async function transaction<T>(db:RuntimeDb,actor:AccountIdentity|null,work:(tx:T
   }
 }
 type Notice = { id:string;establishment:string;shop:string;service:string;timezone:string };
-type Created = Notice & { reference:string;replayed:false;person:string;address:string|null;now:number };
-type Cancelled = Notice & { version:number;email:string;start:string };
+export type Created = Notice & { reference:string;replayed:false;person:string;address:string|null;now:number };
+type Cancelled = Notice & {credit:Delivery|null; version:number;email:string;start:string };
 export function notice(item:Notice,start:string,recipientEmail:string,version:number) {
   const env=getRuntimeEnv();
   const params={establishmentId:BigInt(item.establishment),bookingId:BigInt(item.id),expectedBookingVersion:version,
@@ -83,6 +84,19 @@ export function notice(item:Notice,start:string,recipientEmail:string,version:nu
   const content={establishmentName:item.shop,serviceName:item.service,
     startsAtLocalLabel:new Intl.DateTimeFormat("es-AR",{timeZone:item.timezone,dateStyle:"medium",timeStyle:"short"}).format(new Date(start))};
   return {params,content,key:`booking:${item.id}:v${version}`};
+}
+
+export async function confirmNotices(tx:Tx,item:Created,data:{start:string;email:string},version=1){
+  const {params,content,key}=notice(item,data.start,data.email,version);
+  const info={...content,professionalName:item.person,addressLabel:item.address?.slice(0,180)};
+  const expiresAt=new Date(data.start);
+  await enqueueNotificationInTransaction(tx,{...params,idempotencyKey:key+":confirmed",expiresAt,
+    payload:{...info,type:"booking_confirmed",reference:item.reference}});
+  const scheduledFor=new Date(expiresAt.getTime()-24*3600_000);
+  if (scheduledFor.getTime()>item.now) {
+    await enqueueNotificationInTransaction(tx,{...params,idempotencyKey:key+":reminder",expiresAt,scheduledFor,
+      payload:{...info,type:"booking_reminder"}});
+  }
 }
 
 export async function reserve(db:RuntimeDb,actor:AccountIdentity|null,raw:unknown,manual=false) {
@@ -99,18 +113,7 @@ export async function reserve(db:RuntimeDb,actor:AccountIdentity|null,raw:unknow
     const [row]=await tx.execute<{result:Created|{reference:string;replayed:true}}>(
       sql`select private.reserve_slot(${payload}::jsonb) as result`);
     const item=row!.result;
-    if (!item.replayed) {
-      const {params,content,key}=notice(item,data.start,data.email,1);
-      const info={...content,professionalName:item.person,addressLabel:item.address?.slice(0,180)};
-      const expiresAt=new Date(data.start);
-      await enqueueNotificationInTransaction(tx,{...params,idempotencyKey:key+":confirmed",expiresAt,
-        payload:{...info,type:"booking_confirmed",reference:item.reference}});
-      const scheduledFor=new Date(expiresAt.getTime()-24*3600_000);
-      if (scheduledFor.getTime()>item.now) {
-        await enqueueNotificationInTransaction(tx,{...params,idempotencyKey:key+":reminder",expiresAt,scheduledFor,
-          payload:{...info,type:"booking_reminder"}});
-      }
-    }
+    if (!item.replayed) await confirmNotices(tx,item,data);
     return {reference:item.reference,replayed:item.replayed};
   });
 }
@@ -123,8 +126,9 @@ export async function changeStatus(db:RuntimeDb,actor:AccountIdentity,raw:unknow
     if (data.status==="cancelled_by_professional") {
       const item=row!.result;
       const {params,content,key}=notice(item,item.start,item.email,item.version);
+      const credit=await deliver(tx,item.credit,params,key,item.shop,item.timezone);
       await enqueueNotificationInTransaction(tx,{...params,idempotencyKey:key+":cancelled",
-        payload:{...content,type:"booking_cancelled",cancelledBy:"professional",creditIssued:false}});
+        payload:{...content,type:"booking_cancelled",cancelledBy:"professional",...credit}});
     }
   });
 }
@@ -139,7 +143,7 @@ export async function updateClient(db:RuntimeDb,actor:AccountIdentity,raw:unknow
 export function validateNotice(db:RuntimeDb):NotificationPreSendValidator {
   return async item=>{
     if (item.expectedBookingVersion===null || item.bookingId===null) {
-      if (item.type.startsWith("booking_") || item.bookingId!==null || item.expectedBookingVersion!==null) {
+      if (item.type==="deposit_credit_issued" || item.type.startsWith("booking_") || item.bookingId!==null || item.expectedBookingVersion!==null) {
         return {proceed:false,reasonCode:"MISSING_BOOKING_VERSION",reasonSummary:"No se pudo verificar la reserva."};
       }
       return {proceed:true};

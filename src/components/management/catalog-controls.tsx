@@ -21,7 +21,7 @@ export function DepositFields({ type, value }: {type:string;value:string}) {
         Acepto que, ante una cancelación en plazo o del profesional, se emita un crédito sin reembolso monetario.
         Tendrá 30 días de vigencia y cubrirá toda la próxima seña en este establecimiento, incluso si aumenta.
       </label>
-      <small>Solo se guarda la configuración. Los cobros todavía no están habilitados.</small>
+      <small>En locales de prueba se simula la seña. No se realizan cobros. Si se restituye un crédito, conserva su vencimiento original.</small>
     </>}
   </>;
 }

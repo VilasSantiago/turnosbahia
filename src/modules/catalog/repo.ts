@@ -213,7 +213,7 @@ export async function mutateCatalog(db:RuntimeDb, account:AccountIdentity, input
         }
         await recordAuditLogInTransaction(tx,{action:`catalog.${cmd.op}`,establishmentId,targetType:cmd.op,
           targetId:String(id),metadata:{professionalId:String(professionalId),
-            ...(cmd.op==="service" && cmd.depositType!=="none" ? { depositConfigurationConfirmed:true } : {})}});
+            ...(cmd.op==="service" && cmd.depositType!=="none" ? { depositConfigurationConfirmed:true,stage:"activation",depositPolicyVersion:"p3-local-v1" } : {})}});
         return { publicId:shop.shop.publicId, id };
       });
     } catch (error) {

@@ -28,7 +28,7 @@ async function syntheticCode(page:Page,contact:string) {
   }finally{await db.end();}
 }
 
-export async function exercisePortal(page:Page,contact:string,reference:string) {
+export async function exercisePortal(page:Page,contact:string,reference:string,afterMove?:()=>Promise<void>) {
   await page.getByRole("link",{name:"Vincular a mis turnos"}).click();
   await page.getByLabel("DNI",{exact:true}).fill("12345678");
   await page.getByLabel("Correo electrónico",{exact:true}).fill(contact);
@@ -41,6 +41,7 @@ export async function exercisePortal(page:Page,contact:string,reference:string) 
   await page.getByLabel("Nuevo horario").selectOption({label:"10:00 h"});
   await page.getByRole("button",{name:"Confirmar nuevo horario"}).click();
   await expect(page.getByRole("article")).toContainText("10:00");
+  await afterMove?.();
   await page.getByRole("button",{name:"Cerrar sesión"}).click();
   await expect(page.getByRole("heading",{name:"Acceso por correo"})).toBeVisible();
 }

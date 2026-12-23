@@ -82,7 +82,7 @@ test.describe("Fase 2.2 — MFA TOTP administrativo obligatorio, RBAC y auditor�
     await page.getByLabel("Contraseña", { exact: true }).fill(password);
     await page.getByLabel("Confirmar contraseña", { exact: true }).fill(password);
     await page.getByRole("button", { name: "Crear cuenta" }).click();
-    await expect(page.getByRole("status")).toContainText("enlace de confirmación");
+    await expect(page.getByRole("status").filter({hasText:"enlace de confirmación"})).toContainText("enlace de confirmación");
 
     const confirmLink = await waitForAuthEmailLink({
       recipientEmail: email,
@@ -149,7 +149,7 @@ test.describe("Fase 2.2 — MFA TOTP administrativo obligatorio, RBAC y auditor�
     await page.getByLabel("Contraseña", { exact: true }).fill(password);
     await page.getByLabel("Confirmar contraseña", { exact: true }).fill(password);
     await page.getByRole("button", { name: "Crear cuenta" }).click();
-    await expect(page.getByRole("status")).toContainText("enlace de confirmación");
+    await expect(page.getByRole("status").filter({hasText:"enlace de confirmación"})).toContainText("enlace de confirmación");
 
     const confirmLink = await waitForAuthEmailLink({
       recipientEmail: email,
@@ -427,7 +427,7 @@ test.describe("Fase 2.2 — MFA TOTP administrativo obligatorio, RBAC y auditor�
     await page
       .getByRole("button", { name: "Enviar enlace de recuperación" })
       .click();
-    await expect(page.getByRole("status")).toContainText("enlace");
+    await expect(page.getByRole("status").filter({hasText:"enlace"})).toContainText("enlace");
 
     const recLink = await waitForAuthEmailLink({
       recipientEmail: email,

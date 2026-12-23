@@ -1,0 +1,154 @@
+================================================================================
+TURNOS BAHIA — RESUMEN DE AUDITORIA INDEPENDIENTE (RE-AUDITORIA 5B + FASE 6)
+================================================================================
+Fecha:           2026-12-23
+Alcance:         1) Re-auditoria de correcciones de Fase 5B (0019_credit_review_guards.sql,
+                    5B-M01, 5B-M02, 5B-L01..L03)
+                 2) Auditoria de Fase 6 (Mercado Pago en pruebas locales: 0020_payment_sandbox.sql,
+                    src/modules/payments/*, 4 rutas API, panel/reserva/portal, ADR-024)
+Base:            bbc50de (Fase 5A; arbol sin commit acumulado de 5B + 6; 0 deps nuevas)
+Implementador:   Codex (GPT)
+Auditor:         Antigravity (Gemini)
+Informe formal:  docs/REVIEW.md
+Dictamen 5B:     APROBACION TECNICA FAVORABLE PARA EL CIERRE LOCAL DE FASE 5B
+                 (0 CRITICAL, 0 HIGH, 0 MEDIUM; 5B-M01/M02/L01/L02 resueltos; 5B-L03 LOW)
+Dictamen 6:      NO APROBADA PARA CIERRE (1 HIGH, 3 MEDIUM, 3 LOW)
+
+--------------------------------------------------------------------------------
+1. RE-AUDITORIA DE FASE 5B (VERIFICACION POR ID)
+--------------------------------------------------------------------------------
+- 5B-M01 [MEDIUM] — RESUELTO:
+  0019_credit_review_guards.sql (y 0020 L643-675) añade CHECK credit_review_no_code,
+  exige NOT review_required en check_credit_delivery y seal_credit, purga codigos
+  en review_credits, retorna {review:true} sin encolar deposit_credit_issued y
+  notifica creditReview:true en booking_cancelled. Verificado en PG 17 (portal.test.ts).
+- 5B-M02 [MEDIUM] — RESUELTO:
+  0019 + 0020 L166-174 añaden indice parcial booking_deposit_obligation y extienden
+  private.credit_pending(shop) a reservas confirmed/pending_payment con paid o
+  covered_by_credit (mas holds vigentes e incidentes abiertos en 0020). Verificado en PG 17.
+- 5B-L01 y 5B-L02 [LOW] — RESUELTOS:
+  maxLength={16} en confirm.tsx, translate="no" en forms.tsx, 404 + no-store previo
+  a Zod en /api/portal con sandbox apagado, e indice credits_establishment_fk en 0019.
+- 5B-L03 [LOW] — PARCIAL (no bloqueante):
+  Se creo tests/e2e/credits-flow.ts, pero el comando F5B_UI=1 contra next dev falla
+  0/2 en admin-mfa.spec.ts:152 por colision strict-mode de getByRole('status') con
+  <span role="status" data-indicator-status="true">Rendering...</span> de Next DevTools.
+
+--------------------------------------------------------------------------------
+2. LISTADO DE ERRORES / HALLAZGOS DE FASE 6
+--------------------------------------------------------------------------------
+BLOQUEANTES (HIGH):
+1) F6-H01 [HIGH] — Reconexion de cuenta MP (nueva account_generation) silencia
+   contracargos/reembolsos previos y permite canjear creditos revertidos
+   - Evidencia: 0020_payment_sandbox.sql (private.mp_apply, L522-526) filtra
+     AND account_generation = gen al buscar payment_attempts; processOne() usa la
+     generation vigente de mp_accounts.
+   - Reproduccion PG 17.12 (Probe F6-1): pago en G1 -> cancelacion -> credito CR1 ->
+     desvinculacion y reconexion misma cuenta (G2) -> webhook charged_back ->
+     webhook_events='review', pero payment_incidents=[], mp_summary.review=0,
+     CR1 sigue active/review_required=false con codigo y SE PUDO CANJEAR con exito
+     (redeemedAfterChargeback=true).
+   - Correccion (0021_*.sql): buscar payment_attempts por (external_reference,
+     expected_collector_id) sin filtrar account_generation; mantener la exigencia
+     de generation vigente solo al confirmar cobros nuevos, registrando siempre
+     reversiones/discrepancias en payments + payment_incidents + review_required=true.
+
+MEDIUM (A RESOLVER ANTES DEL CIERRE DE FASE 6):
+2) F6-M01 [MEDIUM] — mp_apply envia confirmacion y codigo de credito por conflicto
+   tardio al correo obsoleto bookings.client_email en vez de client_identities.email_normalized
+   - Evidencia: 0020_payment_sandbox.sql (L587-588, L594). Reproducido en PG 17.12
+     (Probe F6-2): tras cambiar el correo del portal old -> new, el sobre cifrado
+     de booking_confirmed salio dirigido a old@example.com (sentToStaleOldEmail=true).
+   - Correccion (0021_*.sql): leer email_normalized de private.client_identities
+     FOR SHARE y usarlo en delivery y result.
+
+3) F6-M02 [MEDIUM] — Preferencias rechazadas (status='rejected') y checkouts abandonados
+   quedan en reconciliation_status='pending', se reconsultan 7 dias y generan falsas
+   alertas "Pagos que requieren revision" en el panel
+   - Evidencia: 0020_payment_sandbox.sql (mp_preference L448-453, mp_due L499-505).
+     Reproducido en PG 17.12 (Probe F6-3): PreferenceRejected quedo pending,
+     disparo gateway.search y a los 7 dias paso a review (accountSummary.review=1)
+     sin haber existido preferencia ni pago. Ademas puede saturar el cupo de 10/ciclo.
+   - Correccion (0021_*.sql): marcar reconciliation_status='resolved' en mp_preference
+     ante outcome='rejected'; cerrar intentos expired sin pagos tras margen prudente
+     con backoff en vez de escalarlos a review.
+
+4) F6-M03 [MEDIUM] — parsePayment() rechaza null validos de la API oficial de MP
+   (transaction_amount_refunded: null, external_reference: null)
+   - Evidencia: src/modules/payments/provider.ts (L54-59). Reproducido (Probe F6-4):
+     ambos lanzan ZodError y provocan 8 reintentos exponenciales en processOne().
+   - Correccion: aceptar nullish() en ambos campos con transformacion segura y tests
+     unitarios en tests/unit/payments.test.ts.
+
+OBSERVACIONES OPCIONALES (LOW — NO BLOQUEANTES):
+- F6-L01 [LOW]: audit_logs en credit_after_cancel (0020 L670) loguea variable local
+  `review` en vez de `c.review_required` tras restitucion con pago en review.
+- F6-L02 [LOW]: falta indice parcial en payment_incidents(establishment_id) WHERE
+  status<>'resolved' para credit_pending; logger.ts no incluye "verifier" en redaccion.
+- F6-L03 [LOW]: access() no marca mp_accounts.status='error' ante revocacion remota
+  del refresh token; webhook de cuenta desconectada devuelve 503 (42501) induciendo
+  reintentos de MP.
+
+--------------------------------------------------------------------------------
+3. TESTS Y VALIDACIONES EJECUTADAS (AUDITORIA INDEPENDIENTE)
+--------------------------------------------------------------------------------
+PASADOS (0 FALLOS EN SUITES BLOQUEANTES):
+- package.json / package-lock.json: sin cambios (0 dependencias nuevas).
+- npm run typecheck:                OK (0 errores).
+- npm run lint:                     OK (0 errores).
+- git diff --check:                 OK (limpio).
+- npm run test:unit:                209/209 PASADOS (29 archivos, incluidos 4/4 de
+                                    migrator.test.ts CLI nativos, credits.test.ts
+                                    y payments.test.ts).
+- npm run db:migrate (x2):          OK, idempotente (21 migraciones 0000-0020).
+- Auditoria SQL 0019-0020 (PG 17):  OK — 6 tablas nuevas con owner=turnosbahia_migrator,
+                                    ENABLE+FORCE RLS y 0 permisos directos a runtime;
+                                    19 funciones SECURITY DEFINER con search_path="" y
+                                    ACLs exactas (0 acceso a portal/anon/authenticated).
+- Integracion completa (14 files):  78/78 PASADOS:
+                                    * integration-app: 71/71 (12 archivos)
+                                    * provider-guarantees: 3/3
+                                    * fault-recovery: 4/4
+- Integracion HTTP standalone:      9/9 PASADOS (portal.test.ts con F5_HTTP=1 contra
+                                    .next/standalone/server.js en 127.0.0.1:3155).
+- Standalone produccion fail-fast:  OK — LOCAL_MP_SANDBOX=1 con NODE_ENV=production
+                                    aborto arranque con exit code 1.
+- Standalone produccion 404:        OK — las 4 rutas (/api/mp, /api/mp/callback,
+                                    /api/webhooks/mercadopago, /api/internal/cron/payments)
+                                    devolvieron HTTP 404 + no-store + CDN-Cache-Control: no-store.
+- npm run build (standalone):       OK (+ copia .next/static).
+- npm run test:e2e -- --retries=0:  24/24 PASADOS (desktop-chromium y mobile-chromium, 55.2s).
+
+FALLIDOS / SONDAS ADVERSARIAS:
+- F5B_UI=1 (next dev, opcional):    0/2 fallidos en admin-mfa.spec.ts:152 por colision
+                                    de getByRole('status') con Next.js DevTools (5B-L03).
+- Sondas adversarias PG 17:         reprodujeron F6-H01, F6-M01, F6-M02 y F6-M03.
+
+--------------------------------------------------------------------------------
+4. INDICACIONES PROXIMAS A DESARROLLAR
+--------------------------------------------------------------------------------
+NOTA CRITICA DE MIGRACIONES:
+- 0018, 0019 y 0020 ya estan aplicadas en la BD local (21 migraciones).
+  NO editar 0018-0020 ni reiniciar la BD local; toda correccion SQL va en 0021_*.sql.
+
+PASO 1 — Remediacion de Fase 6 (previa autorizacion humana a Codex):
+  1. Resolver F6-H01 (HIGH) en 0021_*.sql (mp_apply sin filtrar account_generation
+     al buscar payment_attempts para reversiones/incidentes) + regresion en portal.test.ts.
+  2. Resolver F6-M01 (MEDIUM) en 0021_*.sql (usar client_identities.email_normalized
+     en mp_apply) + regresion en portal.test.ts.
+  3. Resolver F6-M02 (MEDIUM) en 0021_*.sql (reconciliation_status='resolved' en
+     mp_preference rejected y cierre acotado de abandonos expired sin pagos) + regresion.
+  4. Resolver F6-M03 (MEDIUM) en src/modules/payments/provider.ts (nullish en
+     transaction_amount_refunded y external_reference) + tests en payments.test.ts.
+  5. Opcional: corregir 5B-L03 (acotar getByRole('status') en admin-mfa.spec.ts:152
+     para que F5B_UI=1 complete credits-flow.ts) y F6-L01..L03.
+
+PASO 2 — Re-auditoria focalizada y cierre local de 5B + 6:
+  - Gemini re-audita F6-H01, F6-M01..M03, migracion 0021 y (si se corrige) F5B_UI=1.
+  - Con dictamen favorable y aprobacion humana: cerrar 5B y 6 en STATUS.md y
+    autorizar commit local (sin push ni despliegue).
+
+PASO 3 — Antes de prueba externa / Fase 7 / uso real:
+  - Dictamen juridico pendiente (H-11, Ley 24.240 / Ley 25.326, ADR-023/ADR-024).
+  - Validacion contra cuentas de prueba reales de Mercado Pago con autorizacion explicita.
+================================================================================

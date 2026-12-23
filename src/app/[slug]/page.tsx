@@ -33,7 +33,7 @@ export default async function PublicShop({params,searchParams}:{params:Promise<{
           {!people.length && <p>Sin horarios publicados.</p>}
           <small>Hora local de {shop.city}. Los feriados pueden variar.</small>
           <h3>Cancelaciones</h3>
-          <p>Turnos sin seña. Para cancelar, contactá al local {shop.cancellation?"con al menos "+shop.cancellation+" h de anticipación":"antes del turno"}.</p>
+          <p>Podés cancelar en Mis turnos antes del inicio. Para hacerlo dentro del plazo, avisá {shop.cancellation?"con al menos "+shop.cancellation+" h de anticipación":"antes del turno"}.</p>
         </aside>
       </div>
     </div>

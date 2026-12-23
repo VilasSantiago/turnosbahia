@@ -1,0 +1,155 @@
+================================================================================
+TURNOS BAHIA — RESUMEN DE AUDITORIA INDEPENDIENTE (FASE 5B)
+================================================================================
+Fecha:           2026-12-23
+Alcance:         Fase 5B — Creditos de sena (simulacion local MVP 1B, ADR-023)
+                 0018_deposit_credits.sql, src/modules/credits/*, portal/bookings/UI
+Base:            bbc50de (Fase 5A integrada en main; 24 modificados, 7 nuevos)
+Implementador:   Codex (GPT)
+Auditor:         Antigravity (Gemini)
+Informe formal:  docs/REVIEW.md
+Dictamen 5B:     APROBACION CONDICIONADA PARA EL CIERRE LOCAL DE LA FASE 5B
+                 (0 CRITICAL, 0 HIGH, 2 MEDIUM, 3 LOW)
+
+--------------------------------------------------------------------------------
+1. LISTADO DE ERRORES / HALLAZGOS DE FASE 5B
+--------------------------------------------------------------------------------
+CRITICAL / HIGH:
+- Ninguno (0).
+
+MEDIUM (A RESOLVER / DEFINIR ANTES DEL CIERRE DE 5B Y ANTES DE FASE 6):
+1) 5B-M01 [MEDIUM] — Cancelacion con local suspendido/cerrado/rebajado encola
+   aviso deposit_credit_issued pendiente con codigo cifrado pese a review_required=true
+   - Evidencia: 0018_deposit_credits.sql (private.credit_after_cancel, L121-141) y
+     src/modules/credits/delivery.ts (L12-21). Reproducido en PostgreSQL 17.12:
+     al cancelar una reserva paid o covered_by_credit tras suspender el local (o
+     tras aplicar P2 a free), el credito queda en status='active', review_required=true,
+     code_encrypted IS NOT NULL y deja una fila pending deposit_credit_issued con
+     encrypted_envelope IS NOT NULL en notification_outbox (scrub_credit_notice corre
+     en seal_credit antes de encolar el aviso).
+   - Impacto: contradice review_credits()/scrub_credit_notice()/portal_credits().
+     En 5B local no sale por transporte externo gracias a notice_is_current, pero al
+     activar envios reales en Fase 6 enviaria un codigo "disponible" para un saldo
+     inmovilizado en revision y retendria copia cifrada innecesaria.
+   - Correccion: en migracion 0019_*.sql + delivery/repos, cuando review_required=true
+     no persistir code_encrypted recuperable ni encolar deposit_credit_issued con
+     codigo canjeable (ajustar validate_credit_delivery para exigir entrega solo si
+     status='active' AND NOT review_required) y probar con integracion PG 17.
+
+2) 5B-M02 [MEDIUM] — Reduccion P2 permite rebajar un local con reservas futuras
+   confirmadas con sena (paid) o credito (covered_by_credit)
+   - Evidencia: 0018_deposit_credits.sql (private.credit_pending, L208-212) solo
+     verifica deposit_credits con status='active'. Reproducido en PostgreSQL 17.12:
+     con una reserva futura confirmada paid ($300) y 0 creditos activos,
+     applyReduction aplico unlimited -> free (applied=1) y desactivo las senas; al
+     cancelarse luego en plazo, el credito nacio congelado (review_required=true).
+     Lo mismo ocurre con un credito ya canjeado (status='redeemed') en una reserva
+     futura covered_by_credit.
+   - Impacto: tension con docs/PRODUCT.md s3.2 ("Antes de concretar la reduccion
+     deben estar resueltos los creditos pendientes... y las obligaciones ya asumidas")
+     y con el acuerdo P3 aceptado por el cliente.
+   - Correccion (definicion humana requerida):
+     * Opcion recomendada: ampliar private.credit_pending(shop) en 0019_*.sql para
+       bloquear tambien reducciones si existen reservas del local en estado
+       ('confirmed','pending_payment') con payment_status IN ('paid','covered_by_credit')
+       (con indice parcial correspondiente).
+     * Alternativa comercial: ratificar en PRODUCT.md/DATABASE.md/consentimiento que
+       las reservas futuras pasan a revision manual si se cancelan tras P2 (siempre
+       resolviendo 5B-M01).
+
+OBSERVACIONES OPCIONALES (LOW — NO BLOQUEANTES):
+1) 5B-L01 [LOW] — UX/i18n en formulario de canje y revelacion:
+   - src/components/bookings/confirm.tsx:208 usa maxLength={12} en input name="code",
+     truncando codigos pegados con espacios extremos aunque el servidor hace trim().
+     Subir a maxLength={16} y agregar translate="no" en <strong>{code}</strong> en
+     src/components/portal/forms.tsx:104.
+2) 5B-L02 [LOW] — 422 vs 404 en payload malformado de reveal con sandbox inactivo
+   e indice no parcial de FK:
+   - src/app/api/portal/route.ts:59-60 valida Zod antes de enabled(): payload valido
+     devuelve 404 + no-store, pero UUID invalido devuelve 422 + no-store.
+   - deposit_credits_establishment_id_fkey usa indice parcial credits_local sin indice
+     completo sobre establishment_id (sin impacto en runtime al no borrarse locales).
+3) 5B-L03 [LOW] — Cobertura Playwright E2E de controles UI 5B:
+   - Los 24 E2E verifican el modo fail-closed en standalone (5B desactivado); los
+     controles UI nuevos (ShowCredit, selector de credito, acceptLoss) no tienen aun
+     spec E2E interactivo en navegador.
+
+DEUDA LOW HEREDADA (NO BLOQUEANTE):
+- 2.5-L02, F4-L01, F4-L02, F4-L03, 5A-L01, 5A-L02.
+
+--------------------------------------------------------------------------------
+2. TESTS Y VALIDACIONES EJECUTADAS (AUDITORIA INDEPENDIENTE)
+--------------------------------------------------------------------------------
+PASADOS (0 FALLOS):
+- package.json / package-lock.json: sin cambios (0 dependencias nuevas).
+- npm run typecheck:                OK (0 errores).
+- npm run lint:                     OK (0 errores).
+- git diff --check:                 OK (limpio).
+- npm run test:unit:                203/203 PASADOS (28 archivos, incluidas
+                                    migrator.test.ts y credits.test.ts).
+- npm run db:migrate (x2):          OK, idempotente (19 migraciones 0000-0018).
+- Auditoria SQL 0018 (PG 17.12):    OK — public.deposit_credits y private.credit_sandbox
+                                    con owner=turnosbahia_migrator, ENABLE+FORCE RLS y
+                                    0 privilegios a anon/authenticated/app/portal/worker;
+                                    19 funciones con owner=turnosbahia_migrator,
+                                    SECURITY DEFINER y search_path=""; ACLs exactas
+                                    entre turnosbahia_portal y turnosbahia_app;
+                                    0 filas terminales con code_encrypted y 0 codigos
+                                    TB-* en claro en audit_logs o notification_outbox.
+- Integracion (5 suites PG 17):     40/40 PASADOS:
+                                    * tests/integration/portal.test.ts: 6/6
+                                    * tests/integration/bookings.test.ts: 9/9
+                                    * tests/integration/management.test.ts: 10/10
+                                    * tests/integration/notification-outbox.test.ts: 7/7
+                                    * tests/integration/multitenant-rls-and-isolation.test.ts: 8/8
+- Integracion HTTP standalone:      7/7 PASADOS (tests/integration/portal.test.ts con
+                                    F5_HTTP=1 contra .next/standalone/server.js en :3155).
+- Sondas HTTP standalone prod:      OK — POST /api/portal action:"reveal" valido
+                                    devuelve HTTP 404 + no-store + CDN-Cache-Control: no-store.
+- Sondas adversarias PG 17:         * Probe 1: reprodujo 5B-M01 (pending deposit_credit_issued
+                                      con sobre al cancelar tras suspension).
+                                    * Probe 1c: 0/5 avisos sinteticos enviados al transporte
+                                      (validateNotice/notice_is_current cancelo 5/5 y purgo
+                                      encrypted_envelope).
+                                    * Probe 2: reprodujo 5B-M02 (applyReduction=1 con reserva
+                                      futura confirmada paid -> credito nace en review_required).
+                                    * Probe 4a: rotacion de clave sin version previa rechazada
+                                      ("Version de clave no disponible", sin fuga).
+                                    * Probe 4b: saldo review_required=true preservado incluso
+                                      pasados los 30 dias (expire_credits no lo expira).
+- npm run build (standalone):       OK (+ copia .next/static).
+- npm run test:e2e -- --retries=0:  24/24 PASADOS (desktop-chromium y mobile-chromium, 38.1s).
+
+FALLIDOS:
+- Ninguno (0) en las suites automatizadas; 2 defectos de invariante/negocio (5B-M01 y
+  5B-M02) demostrados mediante sondas adversarias en PostgreSQL 17.12.
+
+--------------------------------------------------------------------------------
+3. INDICACIONES PROXIMAS A DESARROLLAR
+--------------------------------------------------------------------------------
+NOTA CRITICA DE MIGRACIONES:
+- 0018_deposit_credits.sql ya esta aplicada en la BD local (19 migraciones).
+  NO editar 0018 ni reiniciar la BD local; toda correccion SQL va en 0019_*.sql.
+
+PASO 1 — Decision del desarrollador humano sobre remediacion de Fase 5B:
+  1. Autorizar a Codex a resolver 5B-M01 (obligatorio antes de Fase 6 y recomendado
+     antes de cerrar 5B) mediante migracion 0019_*.sql + ajuste en delivery/repos +
+     prueba de regresion en tests/integration/portal.test.ts.
+  2. Definir respecto de 5B-M02:
+     - Opcion A (recomendada): ampliar private.credit_pending(shop) en 0019_*.sql para
+       incluir reservas activas ('confirmed','pending_payment') con payment_status IN
+       ('paid','covered_by_credit') + indice parcial + prueba de regresion.
+     - Opcion B: ratificar en docs/PRODUCT.md y docs/DATABASE.md que las reservas
+       futuras senadas pasan a revision manual si se cancelan tras una reduccion P2.
+  3. Opcional: incorporar 5B-L01 (maxLength={16} + translate="no") en la misma ronda.
+
+PASO 2 — Re-auditoria focalizada y cierre local de Fase 5B:
+  - Gemini re-audita 5B-M01 y 5B-M02 (+ migracion 0019 si aplica) y emite dictamen
+    de cierre favorable.
+  - Con aprobacion humana: actualizar docs/STATUS.md y realizar commit local de 5B
+    (sin push ni despliegue).
+
+PASO 3 — Antes de Fase 6 (Pagos reales / Mercado Pago / activacion publica):
+  - Mantener bloqueada Fase 6 hasta completar la revision juridica pendiente (H-11:
+    Ley 24.240 / Ley 25.326, ADR-023) y recibir autorizacion explicita del PO.
+================================================================================

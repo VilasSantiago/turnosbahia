@@ -53,14 +53,14 @@ Turnos Bahía monetiza **exclusivamente mediante suscripciones de planes pagos**
 
 **Política comercial ratificada el 22/12/2026.** Un crédito cubre el 100 % de la próxima seña de cualquier servicio o profesional del mismo establecimiento, incluso si cambió el precio. Si el cliente cancela un canje dentro de la ventana permitida o cancela el profesional antes del inicio, se restituye el mismo derecho con su vencimiento original. No se reinician los 30 días. Si el cliente cancela fuera de ventana, el derecho se pierde. La suspensión o el cierre del establecimiento bloquean el canje y derivan el caso a revisión sin borrar el saldo.
 
-El responsable autorizó continuar hacia 5B el 23/12/2026. Queda pendiente la revisión jurídica descrita en el apartado 4.3. Ver [ADR-022](DECISIONS.md).
+El 23/12/2026 el responsable difirió la revisión jurídica del apartado 4.3 y habilitó el desarrollo local de 5B con datos sintéticos, sin cobros ni activación pública. Ver [ADR-022](DECISIONS.md).
 
 ### 3.2 P2 Reducción de plan
 
 **Aprobada el 17 de diciembre de 2026.** La reducción se aplica al cierre del período contratado. Hasta ese momento siguen vigentes las condiciones del plan actual.
 
 - Si hay más agendas activas de las que permite el plan de destino, el dueño elige cuál conservar activa. Tanto Free como Pro admiten una agenda.
-- Antes de concretar la reducción deben estar resueltos los créditos pendientes. Si falta resolver un crédito o elegir la agenda cuando corresponde, la reducción queda pendiente.
+- La reducción espera mientras haya créditos vigentes o en revisión, o turnos confirmados o pendientes de pago con una seña o un crédito comprometidos. Al resolver esas obligaciones y elegir la agenda cuando corresponda, se puede aplicar la baja al cierre del período. Esta aclaración de P2 se adoptó el 23/12/2026 al autorizar la corrección 5B-M02.
 - Al aplicar la reducción, las demás agendas dejan de admitir reservas nuevas, tanto en línea como manuales. Si el nuevo plan excluye señas, se desactivan y se eliminan sus valores configurados en todos los servicios. Volver a Ilimitado requiere configurarlas de nuevo. Se conservan las condiciones de los turnos anteriores.
 - Se conservan todos los turnos existentes, incluidos los futuros de las agendas deshabilitadas, y las obligaciones ya asumidas. Se guarda el historial de cada agenda para permitir una futura reactivación.
 
@@ -79,7 +79,7 @@ El responsable autorizó continuar hacia 5B el 23/12/2026. Queda pendiente la re
 - El precio del servicio, adicionales, duración y monto de la seña quedan congelados como **snapshot inmutable** al momento de crear la reserva (protección frente a actualizaciones de precios por inflación).
 
 ### 4.3 Cancelaciones, reprogramaciones y códigos de crédito de seña
-- **Condición previa a Fase 5B:** Validar jurídicamente la política propuesta, en especial cancelación del prestador, revocación a distancia y restitución. Revisar alcance por rubro y responsabilidades del establecimiento. Registrar excepciones obligatorias y consentimiento versionado antes de habilitar señas. La aceptación no sustituye esa revisión. Referencias [Ley 24.240](https://www.argentina.gob.ar/normativa/nacional/638/actualizacion) y [Ley 25.326](https://www.argentina.gob.ar/normativa/nacional/ley-25326-64790/actualizacion).
+- **Condición previa a usar datos reales, habilitar créditos al público o realizar cobros.** Validar jurídicamente la política propuesta, en especial cancelación del prestador, revocación a distancia y restitución. Revisar alcance por rubro y responsabilidades del establecimiento. Registrar excepciones obligatorias y consentimiento versionado antes de habilitar señas. La aceptación no sustituye esa revisión. Referencias [Ley 24.240](https://www.argentina.gob.ar/normativa/nacional/638/actualizacion) y [Ley 25.326](https://www.argentina.gob.ar/normativa/nacional/ley-25326-64790/actualizacion).
 - Cada establecimiento configura su ventana mínima de cancelación o reprogramación (ej. 12 o 24 horas).
 - **Cancelación del cliente dentro de ventana en un turno señado:**
   - **No hay reembolso monetario** (evita fricción impositiva y movimientos bancarios inversos).

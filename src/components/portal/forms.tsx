@@ -1,6 +1,6 @@
 "use client";
 
-import {useRef,useState,type FormEvent} from "react";
+import {useEffect,useRef,useState,type FormEvent} from "react";
 import {KeyRound,MailCheck} from "lucide-react";
 
 async function submit(data:object){
@@ -77,16 +77,49 @@ export function Access({mode="access"}:{mode?:"access"|"link"|"change"}){
   </div>;
 }
 
-export function PortalAction({refId,version,options}:{refId?:string;version?:number;options?:{value:string;label:string}[]}){
+export function ShowCredit({credit}:{credit:string}){
+  const [code,setCode]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
+  useEffect(()=>{
+    if(!code)return;
+    const hide=()=>setCode("");
+    const timer=window.setTimeout(hide,30000);
+    document.addEventListener("visibilitychange",hide);
+    window.addEventListener("pagehide",hide);
+    return ()=>{
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange",hide);
+      window.removeEventListener("pagehide",hide);
+    };
+  },[code]);
+  async function toggle(){
+    if(code){setCode("");return;}
+    setBusy(true);setError("");
+    try{setCode(await submit({action:"reveal",credit}));}
+    catch(e){setError(explain(e));}
+    finally{setBusy(false);}
+  }
+  return <>
+    <output aria-live="polite">{code && <><strong translate="no">{code}</strong> · Se ocultará en 30 segundos.</>}</output>
+    <button className="bh-button bh-secondary" type="button" disabled={busy} onClick={toggle}>
+      {code?"Ocultar código":"Ver código"}
+    </button>
+    {error && <p role="alert" className="bh-error">{error}</p>}
+  </>;
+}
+
+export function PortalAction({refId,version,options,late}:{late?:boolean;refId?:string;version?:number;options?:{value:string;label:string}[]}){
   const [error,setError]=useState("");
   const [busy,setBusy]=useState(false);
   async function send(e:FormEvent<HTMLFormElement>){
     e.preventDefault();
     if(busy)return;
-    const start=new FormData(e.currentTarget).get("start")??undefined;
+    const fields=new FormData(e.currentTarget);
+    const start=fields.get("start")??undefined;
     setBusy(true);
     try{
-      await submit(refId?{action:"manage",ref:refId,version,start}:{action:"logout"});
+      await submit(refId?{action:"manage",ref:refId,version,start,acceptLoss:fields.has("acceptLoss")||undefined}:{action:"logout"});
       window.location.replace("/mi-turno"+(refId?(options?"?estado=movido":"?estado=cancelado"):""));
     }catch(e){
       setError(explain(e));
@@ -98,6 +131,8 @@ export function PortalAction({refId,version,options}:{refId?:string;version?:num
       <option value="" disabled>Elegí una hora</option>
       {options.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}
     </select></label>}
+    {late && <label className="bh-check"><input type="checkbox" name="acceptLoss" required/>
+      Entiendo que estoy fuera de plazo y que perderé la seña o el crédito usado.</label>}
     <button type="submit" disabled={busy} className={options?"bh-button":"bh-button bh-secondary"}>
       {refId?options?"Confirmar nuevo horario":"Confirmar cancelación":"Cerrar sesión"}</button>
     {error && <p role="alert" className="bh-error">{error}</p>}

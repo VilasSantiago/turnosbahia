@@ -6,3 +6,4 @@ export * from "./notifications";
 export * from "./audit-logs";
 export * from "./catalog";
 export * from "./bookings";
+export * from "./payments";

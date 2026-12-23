@@ -68,6 +68,7 @@ export const notificationPayloadSchema = z.discriminatedUnion("type", [
       startsAtLocalLabel: nonEmptyShortText(80),
       cancelledBy: z.enum(["client", "professional"]),
       creditIssued: z.boolean(),
+      creditReview: z.literal(true).optional(),
     })
     .strict(),
   z

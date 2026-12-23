@@ -61,7 +61,11 @@ export async function register(): Promise<void> {
   }
 
   try {
-    validateRuntimeOnStartup(process.env);
+    const startup=validateRuntimeOnStartup(process.env);
+    if(startup.validated && process.env.LOCAL_MP_SANDBOX==="1"){
+      const {paymentConfig}=await import("@/modules/payments/provider");
+      if(!paymentConfig())throw new Error("Entorno local de pagos no permitido");
+    }
   } catch (error) {
     const { logger, toSafeErrorMetadata } = await import("@/lib/logger");
     logger.error("startup.runtime_env_invalid", toSafeErrorMetadata(error));

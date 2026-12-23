@@ -111,9 +111,13 @@ supabase stop && colima stop
 
 ### Alta y administración de establecimientos
 
+**Fase 6 en local.** Las pruebas usan respuestas de Mercado Pago simuladas. Con la base local de integración migrada hasta `0021`, ejecutá `npm run test:unit -- tests/unit/payments.test.ts` y `npm run test:integration:app -- tests/integration/portal.test.ts -t '6 ·'`. No cargues credenciales de Mercado Pago en estos tests. El proveedor externo y el programador permanecen desactivados. Ver [condiciones de prueba](docs/DECISIONS.md#adr-024--mercado-pago-en-entorno-sintético).
+
+**Fase 5B en local.** Los créditos de seña están desactivados por defecto. Para reproducir el flujo completo con datos sintéticos, ejecutá `npm run test:integration:app -- tests/integration/portal.test.ts -t 5B` con el entorno de integración local y todas las migraciones aplicadas. La prueba crea sus propios locales, verifica el OTP en la cola y activa la simulación solo durante el caso. No precisa credenciales de pago ni correos externos. Ver [ADR-023](docs/DECISIONS.md).
+
 **Portal de clientes.** Abrí `/mi-turno` desde **Mis turnos**. Para vincular una reserva, ingresá DNI, correo de origen y el código de reserva del comprobante. Para consultar el historial ya vinculado, omití el código de reserva. El OTP se encola cifrado. Con el transporte desactivado no llega correo real y Mailpit solo cubre Supabase Auth. Las pruebas de 5A verifican la cola con datos sintéticos sin exponer códigos en la interfaz.
 
-Con las variables locales configuradas y las migraciones hasta `0017` aplicadas, iniciá sesión con una cuenta confirmada. En **Mi cuenta → Mis establecimientos → Sumá tu negocio** cargá la ficha y el nombre de la primera agenda. El alta crea un establecimiento en revisión con plan Free y encola el aviso en la misma transacción. El titular puede seguir el estado desde esa sección.
+Con las variables locales configuradas y las migraciones hasta `0021` aplicadas, iniciá sesión con una cuenta confirmada. En **Mi cuenta → Mis establecimientos → Sumá tu negocio** cargá la ficha y el nombre de la primera agenda. El alta crea un establecimiento en revisión con plan Free y encola el aviso en la misma transacción. El titular puede seguir el estado desde esa sección.
 
 Para pruebas locales, usá `ADMIN_NOTIFICATION_EMAIL=admin@example.test` y `EMAIL_TRANSPORT_MODE=disabled`. El aviso queda en la cola. En un entorno público, el alta requiere un destinatario operativo y transporte Resend. No habilitar altas reales antes de validar entrega y recuperación del programador.
 
@@ -123,7 +127,7 @@ Los ascensos son inmediatos. Para reducir el plan se respeta el fin del período
 
 ### Configurar y consultar una agenda
 
-1. Desde **Mis establecimientos → Servicios y agenda**, elegí un profesional. Creá un servicio y, si corresponde, sus adicionales. El servicio se asigna a esa agenda. Para ofrecerlo en otra, seleccioná al profesional y editá la asignación. Los precios se expresan en ARS. Una seña configurada en un local aprobado con plan Ilimitado activo solo se muestra como estimación.
+1. Desde **Mis establecimientos → Servicios y agenda**, elegí un profesional. Creá un servicio y, si corresponde, sus adicionales. El servicio se asigna a esa agenda. Para ofrecerlo en otra, seleccioná al profesional y editá la asignación. Los precios se expresan en ARS. Una seña configurada en un local aprobado con plan Ilimitado activo solo se muestra como estimación fuera del entorno de pruebas.
 2. En **Horarios**, agregá una franja por cada tramo de atención. Para trabajar de 9 a 13 y de 16 a 20, cargá dos franjas. Un horario especial reemplaza al semanal para esa fecha. Un bloqueo resta únicamente el tramo indicado. El personal accede por **Mi agenda** y gestiona sus propios horarios, excepciones y bloqueos.
 3. En **Disponibilidad**, elegí fecha, servicio y adicionales. La consulta muestra precio, duración, margen y horas de inicio posibles en la zona del establecimiento. La vista previa es privada y no genera reservas ni cobros.
 

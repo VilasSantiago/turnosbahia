@@ -122,6 +122,14 @@ describe("Fase 2.4 — Esquemas, plantillas anti-XSS, transporte Resend HTTP, CR
     expect(renderedOtp.subject).toContain("verificación");
     expect(renderedOtp.html).toContain("123456");
 
+    const review=renderNotificationEmail({
+      type:"booking_cancelled",cancelledBy:"client",creditIssued:false,creditReview:true,
+      establishmentName:"Estudio Sur",serviceName:"Corte",startsAtLocalLabel:"16/01/2027",
+    },{appUrl:"https://turnosbahia.example.com"});
+    for(const body of [review.html,review.text]){
+      expect(body).toContain("en revisión");
+      expect(body).not.toContain("100%");
+    }
     const renderedCredit = renderNotificationEmail(
       {
         type: "deposit_credit_issued",

@@ -47,7 +47,7 @@ Registro cronológico de las decisiones técnicas y comerciales aprobadas por el
 ---
 
 ## ADR-006 — Política de Cancelación con Seña: Código de Crédito (30 Días, Cobertura 100%)
-- **Fecha:** 2026-12-15 | **Estado:** Regla comercial aprobada, sujeta a validación jurídica y decisión P3 antes de 5B.
+- **Fecha:** 2026-12-15 | **Estado:** P3 ratificada en ADR-022. Revisión jurídica diferida según ADR-023.
 - **Contexto:** Evitar reembolsos bancarios/movimientos impositivos en cancelaciones en término, ofreciendo a la vez una regla justa y predecible para clientes en un contexto inflacionario.
 - **Decisión:** Al cancelar dentro de la ventana del profesional (o si cancela el profesional), **no hay reembolso monetario**; se emite un código de crédito utilizable solo en el **mismo establecimiento**, válido durante **30 días corridos**, que **cubre el 100% del valor total de la próxima seña aunque el profesional haya aumentado el monto**.
 - **Requisitos obligatorios:** Aceptación explícita de este acuerdo tanto del profesional (al habilitar señas) como del cliente (al reservar con seña y en la emisión del código).
@@ -184,4 +184,24 @@ La carga manual autorizada permite tomar el próximo horario libre aunque esté 
 
 **Decisión comercial del 22/12/2026.** El responsable ratificó P3 con alcance por establecimiento y vencimiento original. Ver [Producto $3.1](PRODUCT.md#31-p3--créditos-por-seña). Un canje cancelado con derecho a restitución no genera un nuevo período ni un segundo saldo. La suspensión o cierre requieren revisión y preservan el saldo.
 
-La entrega actual se limita a 5A, sin señas, créditos ni pagos. El inicio de 5B espera revisión jurídica de las condiciones, excepciones y consentimiento y la autorización del responsable.
+La entrega 5A se limitó al portal sin señas, créditos ni pagos.
+
+## ADR-023 — Simulación local de créditos de seña
+
+**Decisión del responsable del 23/12/2026.** Se difiere la revisión jurídica para desarrollar 5B en local. Queda pendiente antes de aceptar datos reales para esta función, habilitarla al público o mover fondos. Revisar cancelaciones, restituciones, excepciones y consentimiento. Esta decisión no habilita Fase 6.
+
+La simulación exige activación explícita, entorno local de desarrollo o prueba y un establecimiento sintético registrado por el migrador. Se usa una sesión OTP ya verificada con correo de prueba y se identifica la política como `p3-local-v1`. La aceptación del dueño al configurar el servicio y la del cliente al reservar quedan auditadas. Nunca se registra una aceptación real en `establishments.deposit_policy_*`. Los avisos quedan en la cola local y el validador descarta su envío. Una restitución rota el código y conserva el derecho y el vencimiento originales. La revisión de saldos inmovilizados requiere resolución humana posterior.
+
+## ADR-024 — Mercado Pago en entorno sintético
+
+**23/12/2026.** El responsable autorizó la implementación local de Fase 6 con documentación oficial de la API, sin herramientas adicionales. Sigue vigente [ADR-023](#adr-023--simulación-local-de-créditos-de-seña). En esta entrega se usaron respuestas simuladas. No hubo vinculación externa, envío de eventos reales, ni movimiento de fondos.
+
+- La autorización usa el dueño, la sesión, una generación de cuenta, PKCE y un verificador de un uso. Los tokens se cifran juntos para reemplazarlos en una única escritura. La generación evita que una renovación o un evento anterior se aplique a una vinculación nueva.
+- Un turno pendiente tiene un intento con referencia aleatoria única. Una preferencia rechazada de forma definitiva libera la espera. Ante un resultado incierto se conserva el intento para consultar la referencia y se evita un segundo POST. La sesión OTP sintética y P3 siguen siendo obligatorias.
+- Se procesan los eventos y la conciliación con `POST /api/internal/cron/payments` protegido. En local se invoca manualmente. Se prevé ejecutar el cron al menos cada cinco minutos. La búsqueda comienza cada diez minutos y se espacia al vencer la espera. El procesador reclama el evento por 45 segundos, reintenta con espera creciente y deriva a revisión al octavo fallo. Tras siete días los intentos inciertos o los pagos todavía pendientes pasan a revisión. Esto no extingue obligaciones ni define la política de producción.
+- El pago confirmado con conflicto de horario deja el turno vencido y emite un solo crédito por 720 horas. El cliente dispone del aviso en la cola sintética y del crédito en su portal. El dueño ve los conflictos acumulados en el panel. Las incidencias y la desvinculación no generan reembolsos automáticos.
+- Antes de activar una prueba externa hay que validar credenciales de prueba, URL de retorno y recepción HTTPS admitidas por el proveedor, renovación, revocación y entrega real de avisos. El entorno actual rechaza hosts ajenos a loopback. El acceso público, el tratamiento de datos reales y los cobros requieren autorización y dictamen jurídico previos.
+
+**Ajuste técnico tras la auditoría del 23/12/2026.** En pruebas, tras una hora, seis horas y un día desde la creación, las referencias vencidas pasan a consultarse cada 30 minutos, dos horas y seis horas respectivamente. Se priorizan los casos inciertos. Un intento vencido con preferencia identificada puede cerrarse 24 horas después del vencimiento si la última búsqueda se completó sin resultados y no hay pagos registrados. Un resultado tardío se descarta si la asignación cambió. Cerrar la conciliación no impide procesar un webhook tardío. Los incidentes y el plazo de un crédito son independientes de estas ventanas.
+
+Referencias de diseño de Mercado Pago Argentina · [OAuth](https://www.mercadopago.com.ar/developers/es/docs/security/oauth/creation), [preferencias](https://www.mercadopago.com.ar/developers/es/reference/preferences/_checkout_preferences/post), [webhooks](https://www.mercadopago.com.ar/developers/es/docs/your-integrations/notifications/webhooks), [consulta de pago](https://www.mercadopago.com.ar/developers/es/reference/payments/_payments_id/get) y [búsqueda](https://www.mercadopago.com.ar/developers/es/reference/payments/_payments_search/get).

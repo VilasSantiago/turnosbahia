@@ -69,13 +69,18 @@ Plan de ejecución incremental por verticales verificables. **No se avanza de fa
 - **Salida:** Verificar anti-enumeración, consumo concurrente de OTP, aislamiento, E2E sin pagos y auditoría de seguridad.
 
 ## Fase 5B — Créditos (inicio MVP 1B)
-- **Antes de iniciar.** P3 ratificada el 22/12/2026 ([ADR-022](DECISIONS.md)). Falta la revisión jurídica de cancelaciones, restituciones, aceptación y excepciones. El responsable autorizó continuar el 23/12/2026.
+
+**Cerrada localmente el 23/12/2026.** Aprobación humana y reauditoría técnica favorable de [Gemini](REVIEW.md). Ver [estado y pruebas](STATUS.md#fase-5b--créditos-de-seña).
+
+- **Alcance autorizado el 23/12/2026.** P3 ratificada con vencimiento original. El responsable difirió la revisión jurídica solo para desarrollo local con datos sintéticos ([ADR-023](DECISIONS.md)). El dictamen sigue pendiente antes del uso público, datos reales o fondos.
 - Modelar emisión, visualización cifrada, vencimiento y canje en transacción. Usar datos de prueba de señas sin habilitar cobros reales.
 - **Salida:** Criterios 5 y 9, pruebas de recuperación y ambas auditorías de seguridad.
 
 ---
 
 ## Fase 6 — Vertical 5 (MVP 1B): Señas con Mercado Pago (OAuth + Webhooks Idempotentes)
+**Implementación local del 23/12/2026.** Se autorizaron exclusivamente las referencias de la API oficial, sin herramientas adicionales. [Entrega y límites](STATUS.md#fase-6--mercado-pago-en-pruebas-locales). Faltan la reauditoría de las correcciones de `0021`, la prueba externa y la aprobación jurídica antes de usar datos o fondos reales.
+
 - **Objetivo:** Habilitar el cobro directo de señas profesional ↔ cliente en Plan Ilimitado con tolerancia total a fallos de red y pagos tardíos.
 - **Entregables:**
   - Evaluar y solicitar aprobación explícita de skills de referencia de Mercado Pago (`mp-webhooks`, `mp-integrate`) antes de implementar.

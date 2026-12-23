@@ -3,11 +3,11 @@ import {randomUUID,timingSafeEqual} from "node:crypto";
 import {sql} from "drizzle-orm";
 import {z} from "zod";
 import type {RuntimeDb} from "@/db";
-import {runWithPortalContext} from "@/db/context";
+import {withSession} from "./session";
 import {getRuntimeEnv} from "@/lib/env";
 import {computeHmacSha256,generateNumericOtp,generateRandomHex} from "@/lib/crypto";
 import {enqueueNotificationInTransaction as enqueue} from "@/modules/notifications/outbox.repo";
-import {assertAuthorized} from "@/modules/identity/rbac";
+import {deliver,type Delivery} from "@/modules/credits/delivery";
 import {agendaDay,notice,profile} from "@/modules/bookings/repo";
 import {parseDay} from "@/modules/bookings/input";
 import {dailyAvailability} from "@/modules/availability/engine";
@@ -15,10 +15,9 @@ import {accessInput,codeInput,commitment,fingerprint,proof,sessionDigest} from "
 
 const requestSchema=accessInput.extend({newEmail:accessInput.shape.email.optional()})
   .refine(v=>!v.newEmail || !v.reference);
-type Tx=Parameters<Parameters<RuntimeDb["transaction"]>[0]>[0];
 const tokenInput=z.string().regex(/^[a-f0-9]{64}$/);
 export const changeInput=z.strictObject({ref:z.uuid(),version:z.int().positive().max(2147483646),
-  start:z.iso.datetime({precision:3}).optional()});
+  acceptLoss:z.literal(true).optional(),start:z.iso.datetime({precision:3}).optional()});
 
 export async function requestAccess(db:RuntimeDb,raw:unknown,token?:string) {
   const {dni,email,reference,newEmail}=requestSchema.parse(raw);
@@ -70,23 +69,13 @@ export async function logout(db:RuntimeDb,token:string) {
     await db.execute(sql`select private.portal_logout(${sessionDigest(token)})`);
 }
 
-async function withSession<T>(db:RuntimeDb,token:string,write:boolean,work:(tx:Tx,digest:string)=>Promise<T>) {
-  if(!tokenInput.safeParse(token).success)return null;
-  const digest=sessionDigest(token);
-  const [session]=await db.execute<{id:string|null}>(sql`select private.portal_identity(${digest})::text id`);
-  if(!session?.id)return null;
-  const id=BigInt(session.id);
-  assertAuthorized({account:null,membership:null,clientIdentity:{clientIdentityId:id,verifiedVia:"dni_otp_session"}},
-    write?"portal.bookings.manage":"portal.bookings.read",{clientIdentityId:id});
-  return runWithPortalContext(db,{portalIdentityId:id},tx=>work(tx,digest));
-}
-
-export type Visit={ref:string;version:number;shop:string;slug:string;professional:string;person:string;service:string;
+export type Visit={payment:"pending"|"paid"|"none"|"covered_by_credit";deposit:string;cutoff:string;late:boolean;ref:string;version:number;shop:string;slug:string;professional:string;person:string;service:string;
   serviceId:string;zone:string;start:string;end:string;status:string;amount:string;duration:number;buffer:number;
   pricing:"fixed"|"starting_from";extras:string|null;canCancel:boolean;canMove:boolean;window:number};
 export function history(db:RuntimeDb,token:string,ref?:string,page=1) {
   return withSession(db,token,false,async(tx,digest)=>{
-    const rows=await tx.execute<{visit:Visit}>(sql`select visit from private.portal_history(
+    const rows=await tx.execute<{visit:Visit}>(sql`select visit || jsonb_build_object('late',
+      (visit->>'cutoff')::timestamptz<statement_timestamp()) as visit from private.portal_history(
       ${digest},${ref??null}::uuid,${(page-1)*20}::integer) visit`);
     return rows.map(r=>r.visit);
   });
@@ -110,21 +99,22 @@ export async function rescheduleOptions(db:RuntimeDb,token:string,ref:string,dat
   }).slots.filter(slot=>slot.start!==previous);
 }
 
-type Change={id:string;establishment:string;shop:string;service:string;timezone:string;email:string;
+type Change={credit:Delivery|null;id:string;establishment:string;shop:string;service:string;timezone:string;email:string;
   person:string;start:string;original:string;version:number;now:number;replayed:false};
 export async function manage(db:RuntimeDb,token:string,raw:unknown) {
-  const {ref,version,start}=changeInput.parse(raw);
+  const {ref,version,start,acceptLoss}=changeInput.parse(raw);
   return withSession(db,token,true,async(tx,digest)=>{
     const [row]=await tx.execute<{result:Change|{replayed:true}}>(sql`select private.portal_manage(
-      ${digest},${ref}::uuid,${version}::integer,${start??null}::timestamptz) result`);
+      ${digest},${ref}::uuid,${version}::integer,${start??null}::timestamptz,${acceptLoss===true}) result`);
     const item=row!.result;
     if(item.replayed)return true;
     // Retomar el rol de aplicación solo para la cola, con la identidad local aún verificada.
     await tx.execute(sql`RESET ROLE`);
     const {params,content,key}=notice(item,item.start,item.email,item.version);
     if(!start) {
+      const credit=await deliver(tx,item.credit,params,key,item.shop,item.timezone);
       await enqueue(tx,{...params,idempotencyKey:key+":cancelled",
-        payload:{...content,type:"booking_cancelled",cancelledBy:"client",creditIssued:false}});
+        payload:{...content,type:"booking_cancelled",cancelledBy:"client",...credit}});
     } else {
       const expiresAt=new Date(item.start);
       const previous=notice(item,item.original,item.email,item.version).content;

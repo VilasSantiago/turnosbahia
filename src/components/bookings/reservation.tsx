@@ -6,6 +6,9 @@ import { utcToLocalParts } from "@/lib/time";
 import { parseDay, availabilityInput } from "@/modules/bookings/input";
 import { available, type Profile, type Offer } from "@/modules/bookings/market";
 import { agendaDay } from "@/modules/bookings/repo";
+import {sandboxDeposit} from "@/modules/credits/repo";
+import {connected} from "@/modules/payments/accounts";
+import {paymentConfig} from "@/modules/payments/provider";
 import { Confirm, QuoteForm } from "./confirm";
 import "./public.css";
 
@@ -37,9 +40,13 @@ export async function Reservation({shop,query,agenda}: {shop:Profile;query:Query
   </section>;
   const extras=query.extra?[query.extra].flat():[];
   const input=availabilityInput.safeParse({slug:shop.slug,professional:selected.professional,service:selected.service,extras,date});
-  const day=input.success?await agendaDay(getRuntimeDb(),shop.slug,selected.professional,date):null;
+  const [day,deposit,checkout]=await Promise.all([
+    input.success?agendaDay(getRuntimeDb(),shop.slug,selected.professional,date):null,
+    !agenda && input.success?sandboxDeposit(getRuntimeDb(),shop.slug,selected.service):null,
+    !agenda && input.success && paymentConfig()?connected(getRuntimeDb(),shop.slug):false,
+  ]);
   let result;
-  try { if (day) result=available(shop,selected,day,date,extras,agenda?"manual_walkin":"online"); }
+  try { if (day) result=available(shop,selected,day,date,extras,agenda?"manual_walkin":"online",deposit); }
   catch {result=undefined;}
   const minutes=new Set<string>(),repeated=new Set<string>();
   for (const slot of result?.slots ?? []) {
@@ -67,9 +74,10 @@ export async function Reservation({shop,query,agenda}: {shop:Profile;query:Query
     </>}>
     {result && day && input.success && slots ? <>
       <div className="tb-detail"><Clock3 aria-hidden="true" size={18}/>{dateLabel(date)} · {result.duration} min · {price}</div>
+      {result.deposit>0 && <p className="bh-note">Seña de prueba de {money(result.deposit/100)}. Para reservar, ingresá a Mis turnos con tu cuenta de prueba.</p>}
       {extras.length>0 && <p>Incluye {selected.extras.filter(a=>extras.includes(a.id)).map(a=>a.name).join(", ")}.</p>}
       {slots.length>0 ? <Confirm key={requestId} selection={{...input.data,requestId,price:result.price,
-        duration:result.duration,occupied:result.occupied}} manual={!!agenda} summary={summary}
+        duration:result.duration,occupied:result.occupied}} manual={!!agenda} checkout={checkout} summary={summary} deposit={result.deposit} cancellation={shop.cancellation}
         at={slots.find(s=>s.start===query.hora)?.start} slots={slots}/> :
         <p role="status" className="bh-note">No hay horarios disponibles para esa fecha. Probá con otro día.</p>}
     </>:<p role="alert">Revisá la fecha y los adicionales seleccionados.</p>}

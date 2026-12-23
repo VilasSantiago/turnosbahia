@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import {exerciseCredits} from "./credits-flow";
 import { exercisePortal } from "./portal-flow";
 import { waitForAuthEmailLink } from "./mailpit-helper";
 
@@ -14,7 +15,7 @@ export async function exerciseCatalog(admin:Page, owner:Page, uid:string) {
   await owner.getByLabel("Contraseña",{exact:true}).fill(password);
   await owner.getByLabel("Confirmar contraseña",{exact:true}).fill(password);
   await owner.getByRole("button",{name:"Crear cuenta"}).click();
-  await expect(owner.getByRole("status")).toContainText("enlace de confirmación");
+  await expect(owner.getByRole("status").filter({hasText:"enlace de confirmación"})).toContainText("enlace de confirmación");
   await owner.goto(await waitForAuthEmailLink({recipientEmail:email,afterTimestampMs}),{waitUntil:"networkidle"});
   await owner.getByRole("link",{name:"Mis establecimientos"}).click();
   await owner.getByRole("link",{name:"Sumá tu negocio"}).click();
@@ -74,7 +75,8 @@ export async function exerciseCatalog(admin:Page, owner:Page, uid:string) {
       expect(await guest.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
     }
     await guest.getByLabel("Nombre y apellido").fill("Invitado de prueba");
-    const contact=`visita-${uid}@example.test`;
+    const creditUI=process.env.F5B_UI==="1";
+    const contact=`visita-${uid}@example.${creditUI?"com":"test"}`;
     await guest.getByLabel("Correo electrónico").fill(contact);
     await guest.getByLabel("DNI",{exact:true}).fill("12345678");
     await guest.getByLabel("Teléfono").fill("2910000000");
@@ -82,7 +84,8 @@ export async function exerciseCatalog(admin:Page, owner:Page, uid:string) {
     await expect(guest.getByRole("heading",{name:"Turno registrado"})).toBeVisible();
     expect(guest.url()).not.toContain("12345678");
     const reference=await guest.getByRole("status").getByText(/^[a-f0-9-]{36}$/).innerText();
-    await exercisePortal(guest,contact,reference);
+    await exercisePortal(guest,contact,reference,creditUI?
+      ()=>exerciseCredits(owner,guest,shop,contact,date):undefined);
   } finally {await guest.close();}
   await owner.getByRole("link",{name:"Calendario",exact:true}).click();
   await owner.getByLabel("Desde",{exact:true}).fill(date);

@@ -115,7 +115,7 @@ async function runWithWorkerContext<
   TResult,
 >(
   db: PostgresJsDatabase<TSchema>,
-  scope: "notification_dispatcher" | "plan_reductions_cron",
+  scope: "payment_processing" | "notification_dispatcher" | "plan_reductions_cron",
   fn: (
     tx: Parameters<Parameters<PostgresJsDatabase<TSchema>["transaction"]>[0]>[0],
   ) => Promise<TResult>,
@@ -162,4 +162,16 @@ export async function runWithPlanReductionContext<
   ) => Promise<TResult>,
 ): Promise<TResult> {
   return runWithWorkerContext(db, "plan_reductions_cron", fn);
+}
+
+export async function runWithPaymentContext<
+  TSchema extends Record<string, unknown>,
+  TResult,
+>(
+  db: PostgresJsDatabase<TSchema>,
+  fn: (
+    tx: Parameters<Parameters<PostgresJsDatabase<TSchema>["transaction"]>[0]>[0],
+  ) => Promise<TResult>,
+): Promise<TResult> {
+  return runWithWorkerContext(db, "payment_processing", fn);
 }

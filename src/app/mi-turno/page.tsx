@@ -4,7 +4,8 @@ import {z} from "zod";
 import {CalendarClock,ShieldCheck} from "lucide-react";
 import {Shell,BackLink} from "@/components/management/bahia";
 import {QuoteForm} from "@/components/bookings/confirm";
-import {Access,PortalAction} from "@/components/portal/forms";
+import {listCredits} from "@/modules/credits/repo";
+import {Access,PortalAction,ShowCredit} from "@/components/portal/forms";
 import {getRuntimeDb} from "@/db";
 import {getAuthenticatedActor} from "@/modules/identity/session";
 import {parseDay} from "@/modules/bookings/input";
@@ -16,7 +17,7 @@ import "./portal.css";
 
 export const dynamic="force-dynamic";
 export const metadata={title:"Mis turnos · Turnos Bahía",robots:{index:false,follow:false}};
-const labels:Record<string,string>={confirmed:"Confirmado",cancelled_by_professional:"Cancelado por el local",
+const labels:Record<string,string>={pending_payment:"En espera de pago",confirmed:"Confirmado",cancelled_by_professional:"Cancelado por el local",
   cancelled_by_client:"Cancelado por vos",no_show:"Ausente",completed:"Atendido",expired:"Vencido"};
 
 function Summary({visit:v}:{visit:Visit}){
@@ -26,7 +27,8 @@ function Summary({visit:v}:{visit:Visit}){
     <div className="bh-between"><h2>{v.shop}</h2><span className="bh-tag">{labels[v.status]??"Pendiente"}</span></div>
     <div><strong>{date} h</strong>
       <p>{v.service}{v.extras && " + "+v.extras} · {v.person}</p>
-      <p>{v.duration} min · {v.pricing==="starting_from" && "Desde "}{money(Number(v.amount))}</p></div>
+      <p>{v.duration} min · {v.pricing==="starting_from" && "Desde "}{money(Number(v.amount))}</p>
+      {v.payment!=="none" && <p>Seña de prueba de {money(Number(v.deposit))} · {v.payment==="pending"?(v.status==="expired"?"Espera vencida":"Pendiente de acreditación"):v.payment==="paid"?"Pago simulado":"Cubierta con crédito"}</p>}</div>
   </>;
 }
 
@@ -61,7 +63,10 @@ export default async function Portal({searchParams}:{searchParams:Promise<Query>
   const token=jar.get(portalCookie)?.value??"";
   const page=z.coerce.number().int().min(1).max(10000).safeParse(param("pagina")).data??1;
   const ref=z.uuid().safeParse(param("turno")).data;
-  const rows=token?await history(getRuntimeDb(),token,ref,ref?1:page):null;
+  const [rows,credits]=await Promise.all([
+    token?history(getRuntimeDb(),token,ref,ref?1:page):null,
+    token && !ref?listCredits(getRuntimeDb(),token):null,
+  ]);
   if(!rows)return <Shell><BackLink href="/">Buscar un turno</BackLink>
     <div className="portal-layout">
       <section className="portal-intro bh-stack">
@@ -96,12 +101,27 @@ export default async function Portal({searchParams}:{searchParams:Promise<Query>
           {v.canMove && <Link className="bh-button" prefetch={false} href={"/mi-turno?turno="+v.ref}>Reprogramar</Link>}
           {v.canCancel && <details><summary>Cancelar turno</summary>
             <div className="bh-stack"><p>Se liberará tu horario. La cancelación es definitiva.</p>
-              <PortalAction refId={v.ref} version={v.version}/></div></details>}
+              {v.payment!=="none" && <p>Plazo para recuperar {v.payment==="paid"?"la seña como crédito por 30 días":"el crédito con su vencimiento original"} hasta el{" "}
+                {new Intl.DateTimeFormat("es-AR",{timeZone:v.zone,dateStyle:"medium",timeStyle:"short"}).format(new Date(v.cutoff))} h.</p>}
+              <PortalAction refId={v.ref} version={v.version} late={v.payment!=="none" && v.late}/></div></details>}
         </article>)}
         <nav className="bh-row" aria-label="Historial">{page>1 && <Link href={"/mi-turno?pagina="+(page-1)}>Anterior</Link>}
           {rows.length>20 && <Link href={"/mi-turno?pagina="+(page+1)}>Siguiente</Link>}</nav>
       </section>
       <aside className="bh-card bh-stack">
+        {credits && <>
+          <h2>Créditos de prueba</h2>
+          {!credits.length && <p>No tenés créditos disponibles.</p>}
+          {credits.map(c=><section key={c.credit} className="bh-stack">
+            <h3>{c.shop}{c.suffix && " · •••• "+c.suffix}</h3>
+            {c.review?<p>Saldo en revisión. El canje está suspendido. Contactá al establecimiento.</p>:<>
+              <p>Cubre la próxima seña completa. Vence el{" "}
+                <time dateTime={c.expires}>{new Intl.DateTimeFormat("es-AR",{timeZone:c.zone,dateStyle:"medium",timeStyle:"medium"}).format(new Date(c.expires))} h</time>.</p>
+              <ShowCredit credit={c.credit}/>
+              <Link href={"/"+c.slug+"#reservar"} className="bh-back">Reservar en este local</Link>
+            </>}
+          </section>)}
+        </>}
         <h2>Tu acceso</h2><p>Solo ves los turnos que vinculaste a este correo.</p>
         <details name="portal"><summary>Vincular otro turno</summary><Access mode="link"/></details>
         <details name="portal"><summary>Cambiar correo</summary>

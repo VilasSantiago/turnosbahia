@@ -27,6 +27,7 @@ const SENSITIVE_KEY_SUBSTRINGS = [
   "pwd",
   "secret",
   "token",
+  "verifier",
   "pepper",
   "authorization",
   "cookie",
