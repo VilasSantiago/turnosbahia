@@ -179,12 +179,12 @@ Las tablas de pago fuerzan RLS. El rol web invoca funciones acotadas y no accede
   - El logger central (`src/lib/logger.ts`) redacta automáticamente campos sensibles (`authorization`, `cookie`, `dni`, `otp`, `access_token`, `refresh_token`, `code`, `password`).
   - Enmascarado en UI del profesional donde corresponda y soporte previsto para solicitudes de acceso/supresión de datos personales.
 - **Errores seguros:** Todo error no controlado devuelve mensaje genérico en español + `requestId` para correlación interna; nunca devuelve stack traces, queries SQL ni nombres de tablas/constraints al cliente.
-- **Headers de seguridad (Next.js `next.config`):**
+- **Headers de seguridad (Next.js y proxy).** El proxy genera la CSP en ejecución. Solo en producción con `APP_URL` HTTPS incluye `upgrade-insecure-requests` y HSTS.
   - `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload`
   - `X-Content-Type-Options: nosniff`
   - `X-Frame-Options: DENY` *(excepto ruta futura de widget embebible con `CSP frame-ancestors` controlado)*
   - `Referrer-Policy: strict-origin-when-cross-origin`
-  - `Permissions-Policy: camera=(), microphone=(), geolocation=()`
+  - `Permissions-Policy: camera=(), microphone=(), geolocation=()` por defecto. El documento de portada admite `geolocation=(self)` para sugerir el barrio a pedido. La aplicación procesa las coordenadas en memoria del navegador y solo envía la zona elegida al buscar. La zona puede quedar en el historial de navegación.
   - `Content-Security-Policy` restrictiva evitando `unsafe-eval`.
 - **Rate Limiting (`ADR-016`):** Respaldado atómicamente por PostgreSQL (`private.rate_limit_buckets` + `private.consume_rate_limit`, claves HMAC-SHA256 sin PII en claro) y frontera explícita de proxies (`TRUSTED_PROXY_MODE`: `none` exclusivo loopback local sin confiar en headers del cliente, `vercel` priorizando `x-vercel-forwarded-for`, o `reverse_proxy` leyendo `x-forwarded-for` desde la derecha según `TRUSTED_PROXY_HOPS`, con normalización estricta IPv4/IPv6). Aplicado en Server Actions de autenticación, `/api/auth/callback` y revocación remota en `/api/auth/logout` (y se extenderá a `/mi-turno`, reservas/holds y búsqueda pública en sus fases).
 
@@ -201,3 +201,9 @@ Todo cambio que toque `identity/`, `bookings/`, `credits/`, `payments/`, `subscr
 2. Revisión diferencial independiente por el auditor designado en [STATUS.md](STATUS.md) aplicando `.agents/skills/differential-review/SKILL.md`.
 3. Evidencia verde de los tests de seguridad/concurrencia en Vitest (anti-IDOR, RLS, concurrencia de slots/cupos/créditos, firmas HMAC).
 4. Los reportes de auditoría se guardan únicamente en rutas aprobadas dentro del repositorio o se entregan en respuesta (nunca en Escritorio ni `~/.claude/`).
+
+## Validación de entorno y operación del piloto
+
+- La URL web exige el usuario `turnosbahia_app`, directo o con sufijo del proyecto en el pool. Se rechazan los parámetros de sustitución `user`, `username`, `role` y `options`. Fuera de loopback se exige un solo `sslmode` seguro (`require`, `verify-ca` o `verify-full`) y se fuerza la validación TLS en el cliente. Verificar también el rol efectivo y sus permisos en el destino. Las credenciales de operación se mantienen fuera del proceso web.
+- La clave de cifrado, los tres peppers, el secreto del portal y el del programador deben ser independientes. El arranque rechaza valores repetidos o de menos de 32 caracteres útiles. Siguen vigentes los formatos específicos de cada variable. El control de longitud no mide entropía. No reemplazar claves de datos existentes sin un plan de rotación y recuperación.
+- [Controles del piloto](PILOT.md). Las utilidades de operación se limitan al migrador de integración en loopback, base `postgres` y puerto 54322. El monitor es de solo lectura y la restauración escribe exclusivamente en tablas temporales. Nunca usar con datos reales.

@@ -105,7 +105,7 @@ export default async function AdminPage() {
       </header>
 
       <main
-        id="main-content"
+        id="main-content" tabIndex={-1}
         className="mx-auto w-full max-w-5xl space-y-10 px-5 py-8 sm:px-8 sm:py-12"
       >
         <section className="space-y-2 border-b border-border pb-6">

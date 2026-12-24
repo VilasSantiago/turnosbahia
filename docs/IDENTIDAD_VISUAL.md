@@ -31,3 +31,12 @@ Seguir [RNF-06](REQUIREMENTS.md) en los dos temas. Para texto normal, el blanco 
 Verificar ambos temas a 360, 390 y 430 px y en escritorio, con teclado y foco visible. Mantener los textos y controles independientes de la ilustración. Los recursos gráficos finales, las variantes de componentes y sus estados se definirán al implementar cada pantalla.
 
 La Fase 2.5 aplica esta guía al alta de establecimientos y al panel administrativo. El directorio y las reservas se implementarán en las fases previstas en el [roadmap](ROADMAP.md).
+## Directorio y calendario · 24/12/2026
+
+La portada conserva la ilustración del Palacio Municipal. El menú público enlaza Directorio, Cómo funciona, Aranceles y Preguntas frecuentes. Ingresar y Sumá tu negocio tienen destinos distintos. Se preserva la elección de tema durante la navegación interna sin persistir datos en el navegador. Las transiciones respetan la preferencia de movimiento reducido.
+
+El calendario del servicio resalta con color y un punto los días con horarios libres. Se puede consultar un día completo para ver su jornada de atención. El calendario usa el horario del local y diferencia el horario de atención de la disponibilidad de la prestación elegida.
+
+**Fuente de la sugerencia de barrio.** Municipalidad de Bahía Blanca, Secretaría de Obras y Servicios Públicos, [Barrios oficiales de la ciudad de Bahía Blanca](https://datos.bahia.gob.ar/dataset/barrios/archivo/59fded87-4830-47c1-a870-a596c963b463), KML del 13/07/2022. Se extrajeron los 99 polígonos, se redondearon los pares longitud y latitud a cinco decimales y se normalizaron nombres para el filtro. Las zonas de Centro se agrupan en Centro. El mapa se carga al solicitar la sugerencia y no requiere un servicio de geocodificación. Ante datos desactualizados, una ubicación imprecisa o falta de permiso, el barrio puede ingresarse manualmente.
+
+Los límites de los planes se leen desde la base. Los precios informativos en pesos enteros se configuran con `PLAN_PRO_ARS` y `PLAN_UNLIMITED_ARS`. Free es gratuito. Un precio ausente o inválido queda a confirmar.

@@ -1,0 +1,55 @@
+# Preparación del piloto de Turnos Bahía
+
+**23/12/2026 · Entorno local con datos sintéticos. Lanzamiento pendiente.** Este documento separa la evidencia técnica de las autorizaciones de uso real. Ver [entrega y resultados](STATUS.md#fase-7--preparación-local-del-piloto) y [decisiones](DECISIONS.md).
+
+## Qué se puede demostrar
+
+| Flujo | Alcance comprobable | Antes de ofrecerlo al público |
+| --- | --- | --- |
+| Directorio y reservas | Búsqueda, establecimiento aprobado, horarios, reserva web sin cuenta, carga manual, cupo y agenda | Verificar datos y disponibilidad de los locales participantes |
+| Contacto | Enlace a WhatsApp si el establecimiento lo configuró | No anunciar mensajería automática por WhatsApp |
+| Portal y avisos | Vinculación por código de reserva, DNI, correo y OTP. Correo de Auth en Mailpit y transporte de avisos desactivado por defecto | Probar SMTP de Auth y el transporte de avisos por separado, incluida entrega de OTP. Verificar el programador y el tratamiento de rebotes |
+| Señas y créditos | Simulaciones locales optativas. El servidor standalone de producción rechaza el circuito de pagos. Sin alta inicial pública con seña | Pendientes revisión jurídica, aprobación separada y validación externa de integración, recepción HTTPS, renovación, revocación, conciliación y soporte de incidencias |
+| Planes | Aplicación de límites y asignación administrativa | No prometer débito de suscripciones, widget embebible ni gestión completa de varias agendas desde el panel |
+
+## Pruebas reproducibles
+
+Usar una base **exclusiva de integración**, con roles de bootstrap, migraciones hasta `0021`, GoTrue y Mailpit locales. Las pruebas crean datos persistentes. Mantener el entorno web separado de las variables de migración y administración. Ver [README](../README.md) y [CI](../.github/workflows/ci.yml).
+
+1. Ejecutar `npm run typecheck`, `npm run lint`, `npm run test:unit`, `npm run test:integration:app`, `npm run test:provider:guarantees` y `npm run test:recovery`. La caracterización de GoTrue se registra aparte por `R-01`.
+2. Compilar con `npm run build` y copiar `.next/static` dentro de `.next/standalone/.next/`. Ejecutar `npm run test:e2e -- --workers=1 --retries=0` con las variables del proceso de pruebas. El lanzador aísla el entorno web. Exigir verde en escritorio y móvil, sin omitir las pruebas con navegador.
+3. Para `5B-L03` usar en otra corrida `LOCAL_CREDIT_SANDBOX=1 APP_URL=http://127.0.0.1:3156 npm run dev -- --hostname 127.0.0.1 --port 3156`. Desde la terminal de pruebas ejecutar `F5B_UI=1 PLAYWRIGHT_BASE_URL=http://127.0.0.1:3156 npm run test:e2e -- admin-mfa.spec.ts -g "flujo completo" --workers=1 --retries=0`. Verificar un solo clic tras hidratar, respuesta del portal, ocultación, canje y pérdida confirmada. Mantener desactivados Resend y Mercado Pago.
+4. Probar teclado, zoom, lector de pantalla, mensajes de error y recuperación de foco en los recorridos públicos y autenticados. Verificar ambos temas y movimiento reducido. El control de contraste de la paleta cubre colores sólidos, no acredita accesibilidad integral.
+5. Ejecutar `F4_BENCHMARK=1 TRUSTED_PROXY_MODE=reverse_proxy TRUSTED_PROXY_HOPS=1 npm run test:integration:app -- bookings.test.ts -t "mide disponibilidad"`. Esas variables de proxy corresponden únicamente al proceso sintético. El umbral local de p95 es 150 ms. Repetir con la topología elegida antes de extrapolar.
+
+## Operación y alertas
+
+Con Node 24 ejecutar `node --import tsx --env-file=.env.migration.local tests/ops/pilot-metrics.mjs`. La consulta usa el migrador local en transacción de solo lectura. Devuelve agregados globales, sin identificadores. Códigos de salida `0` sin alertas, `1` medición fallida y `2` requiere atención. Los avisos del ensayo son intencionales. El comando no envía mensajes ni instala un monitor. Para producción definir un lector con privilegios mínimos y un destino de alertas autorizado.
+
+| Señal | Interpretación y respuesta |
+| --- | --- |
+| Salud y disponibilidad | Ante `/api/health` con 503, falta de medición o caída del programador, avisar al operador, comprobar DB y pausar nuevas altas. Verificar el último ciclo exitoso incluso si la cola está vacía |
+| `createdLast24h` | Conteos de reservas creadas en 24 h por origen y algunos estados actuales. Una cancelación de una reserva antigua queda fuera. No interpretar como tasa de ausentismo ni sumar origen y estado |
+| `queue` y `alerts` | Reutiliza los umbrales de la aplicación. A partir de 300 s revisar retrasos. Alertas internas de cuota a 80/95 por 24 h y 2400/2850 por mes. Contrastar con el contrato vigente. Inspeccionar restricciones de envío, trabajos abandonados y revisión manual antes de reintentar |
+| `backlog` | Revisar esperas vencidas, eventos exigibles, intentos, créditos e incidencias. Un evento exigible puede ser transitorio. Si persiste al siguiente ciclo verificar conciliación y mantener bloqueados los casos dudosos. No sumar indicadores que pueden describir el mismo pago |
+
+Antes del piloto designar responsable y suplente, canal y frecuencia de guardia. Simular caída de DB, falta de ejecución, cuota agotada y reintento. Confirmar recepción y recuperación sin duplicados. Si hay pérdida de aislamiento, inconsistencias de cobro o fallos de integridad, frenar el flujo afectado, conservar evidencia saneada y revisar con el responsable antes de reabrir.
+
+## Privacidad y recuperación
+
+El aplazamiento de ADR-023 alcanza al desarrollo local. Pendientes el dictamen, la política de privacidad y los plazos de conservación. No se fijan plazos nuevos ni se ejecutan purgas reales.
+
+| Datos | Uso | Decisión pendiente antes de datos reales |
+| --- | --- | --- |
+| Cuentas, factores, sesiones y desafíos | Identidad y acceso | Responsable, revocación, soporte por pérdida de acceso y caducidad de copias |
+| Identificadores derivados de DNI, contactos, agenda y notas | Vinculación, reserva, historial y atención por establecimiento | Aviso previo, acceso y rectificación, bajas por titular y por local, minimización de notas |
+| Avisos, auditoría y límites de uso | Entrega y protección del servicio | Retención por finalidad, acceso restringido y eliminación también en proveedores y registros |
+| Señas, créditos, tokens e incidencias | Cobro, restitución y conciliación | Consentimiento versionado, excepciones, suspensión, disputas, vencimientos y obligaciones de conservación |
+
+**Ensayo parcial.** Tras la carga sintética, con `pg_dump` y `pg_restore` disponibles en PATH, ejecutar `node --env-file=.env.migration.local tests/ops/restore-local.mjs`. Se usa una instantánea consistente de fichas, reservas y adicionales, archivo en memoria y tablas temporales. Compara filas en ambos sentidos, verifica vínculos y reaplica una baja sintética dentro de la copia. Exigir `match=true` y bajas mayores a cero. No usar archivos externos ni conexiones remotas.
+
+**Ensayo completo pendiente.** Aprobar frecuencia de copias, pérdida máxima de datos y tiempo de recuperación. Restaurar en un destino aislado sin salidas de red ni tareas de envío. Incluir esquema, permisos, RLS, Auth, archivos y claves versionadas por vías separadas. Reaplicar bajas posteriores a la instantánea, revocar sesiones obsoletas y conciliar pagos y avisos antes de reactivar tareas. Probar dos locales, un acceso denegado entre ellos y una reserva concurrente. Registrar tiempos, diferencias y decisión de reapertura. Descartar el destino según la política aprobada.
+
+## Decisión de lanzamiento
+
+Se requiere dictamen técnico favorable, validaciones pendientes resueltas, decisión sobre `R-01`, validación Cloud de roles, proxy y HTTPS, restauración completa, privacidad aprobada, entrega y alertas verificadas. Aprobar alojamiento compatible con uso comercial, programador, copias y presupuesto con topes de gasto según volumen, incluidos OTP y picos. Hobby queda limitado a validación no comercial. La [proyección de costos](ARCHITECTURE.md) es orientativa. El despliegue y cualquier activación externa requieren autorización expresa.

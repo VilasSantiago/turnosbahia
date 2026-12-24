@@ -48,7 +48,7 @@ export function AuthShell({
       </aside>
 
       <main
-        id="main-content"
+        id="main-content" tabIndex={-1}
         className="flex flex-col justify-center px-5 py-10 sm:px-8 lg:px-14"
       >
         <div className="mx-auto w-full max-w-md space-y-6">

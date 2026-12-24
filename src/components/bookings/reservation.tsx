@@ -5,7 +5,9 @@ import { getRuntimeDb } from "@/db";
 import { utcToLocalParts } from "@/lib/time";
 import { parseDay, availabilityInput } from "@/modules/bookings/input";
 import { available, type Profile, type Offer } from "@/modules/bookings/market";
-import { agendaDay } from "@/modules/bookings/repo";
+import {Month} from "./month";
+import {calendarMonth, monthSlots, moveDay} from "@/modules/bookings/month";
+import { agendaDay,agendaMonth } from "@/modules/bookings/repo";
 import {sandboxDeposit} from "@/modules/credits/repo";
 import {connected} from "@/modules/payments/accounts";
 import {paymentConfig} from "@/modules/payments/provider";
@@ -16,7 +18,7 @@ export type Query=Record<string,string|string[]|undefined>;
 export const pair=(o:Offer)=>o.service+"."+o.professional;
 export const money=(price:number)=>new Intl.NumberFormat("es-AR",{style:"currency",currency:"ARS",minimumFractionDigits:Number.isInteger(price)?0:2}).format(price);
 export const amount=(offer:Offer)=>(offer.pricing==="starting_from"?"Desde ":"")+money(Number(offer.price));
-export const moveDay=(date:string,days:number)=>new Date(Date.parse(date)+days*86400000).toISOString().slice(0,10);
+export {moveDay};
 export const dateLabel=(date:string)=>new Intl.DateTimeFormat("es-AR",{timeZone:"UTC",weekday:"long",day:"numeric",month:"long"}).format(new Date(date));
 export const today=(shop:Profile)=>utcToLocalParts(new Date(),shop.timezone).date;
 
@@ -24,8 +26,10 @@ export async function Reservation({shop,query,agenda}: {shop:Profile;query:Query
   const offers=shop.offers.filter(s=>!agenda || s.professional===agenda);
   const selected=offers.find(s=>pair(s)===query.oferta);
   const min=today(shop);
-  const date=parseDay(query.fecha) ?? min;
   const max=moveDay(min,shop.advance);
+  const requested=parseDay(query.fecha) ?? min;
+  const date=agenda?requested:requested<min?min:requested>max?max:requested;
+  const month=calendarMonth(date,min,max);
   const context:Record<string,string>=agenda?{agenda,vista:"calendario"}:{};
   const base=agenda?"":"/"+shop.slug;
   const back=base+"?"+new URLSearchParams({...context,fecha:date})+"#reservar";
@@ -40,11 +44,15 @@ export async function Reservation({shop,query,agenda}: {shop:Profile;query:Query
   </section>;
   const extras=query.extra?[query.extra].flat():[];
   const input=availabilityInput.safeParse({slug:shop.slug,professional:selected.professional,service:selected.service,extras,date});
-  const [day,deposit,checkout]=await Promise.all([
-    input.success?agendaDay(getRuntimeDb(),shop.slug,selected.professional,date):null,
+  const [rows,deposit,checkout]=await Promise.all([
+    !input.success?[]:agenda
+      ?agendaDay(getRuntimeDb(),shop.slug,selected.professional,date).then(day=>[{date,day}])
+      :agendaMonth(getRuntimeDb(),shop.slug,selected.professional,month.start,month.end),
     !agenda && input.success?sandboxDeposit(getRuntimeDb(),shop.slug,selected.service):null,
     !agenda && input.success && paymentConfig()?connected(getRuntimeDb(),shop.slug):false,
   ]);
+  const day=rows.find(row=>row.date===date)?.day;
+  const hours=day?.special??selected.weekly.filter(w=>w.day===new Date(date).getUTCDay());
   let result;
   try { if (day) result=available(shop,selected,day,date,extras,agenda?"manual_walkin":"online",deposit); }
   catch {result=undefined;}
@@ -67,13 +75,18 @@ export async function Reservation({shop,query,agenda}: {shop:Profile;query:Query
         {selected.extras.map(a=><label className="tb-extra" key={a.id}>
           <input type="checkbox" name="extra" value={a.id} defaultChecked={extras.includes(a.id)}/>
           {a.name} · +{money(Number(a.price))} · +{a.duration} min</label>)}</fieldset>}
-      <div className="bh-row">
+      {agenda?<div className="bh-row">
         <label>Fecha del turno<input name="fecha" type="date" required min={min} max={max} defaultValue={date}/></label>
         <button type="submit" className="bh-button">Consultar horarios</button>
-      </div>
+      </div>:<>
+        <input type="hidden" name="fecha" value={date}/>
+        {selected.extras.length>0 && <button type="submit" className="bh-button bh-secondary">Actualizar horarios</button>}
+      </>}
     </>}>
     {result && day && input.success && slots ? <>
-      <div className="tb-detail"><Clock3 aria-hidden="true" size={18}/>{dateLabel(date)} · {result.duration} min · {price}</div>
+      {!agenda && <Month month={month} date={date} counts={monthSlots(shop,selected,rows,extras)}
+        base={base} service={pair(selected)} extras={extras} hours={hours}/>}
+      <div className="tb-detail"><Clock3 aria-hidden="true" size={18}/>{agenda?dateLabel(date)+" · ":""}{result.duration} min · {price}</div>
       {result.deposit>0 && <p className="bh-note">Seña de prueba de {money(result.deposit/100)}. Para reservar, ingresá a Mis turnos con tu cuenta de prueba.</p>}
       {extras.length>0 && <p>Incluye {selected.extras.filter(a=>extras.includes(a.id)).map(a=>a.name).join(", ")}.</p>}
       {slots.length>0 ? <Confirm key={requestId} selection={{...input.data,requestId,price:result.price,

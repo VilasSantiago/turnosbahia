@@ -9,7 +9,29 @@ const postgresUrlSchema = z
     (value) =>
       value.startsWith("postgres://") || value.startsWith("postgresql://"),
     "La URL debe utilizar el esquema postgres:// o postgresql://",
-  );
+  )
+  .refine((value) => {
+    try {
+      const url = new URL(value);
+      // El pooler puede agregar el identificador del proyecto al usuario.
+      const user = decodeURIComponent(url.username);
+      return !!url.hostname && /^turnosbahia_app(?:\.[a-z0-9-]+)?$/.test(user) &&
+        !Array.from(url.searchParams.keys()).some(key => /^(?:user|username|role|options)$/i.test(key));
+    } catch {
+      return false;
+    }
+  }, "DATABASE_URL requiere el rol web turnosbahia_app sin sustituciones de rol")
+  .refine(value => {
+    try {
+      const {hostname,searchParams} = new URL(value);
+      if (isLoopbackHostname(hostname)) return true;
+      const modes = searchParams.getAll("sslmode");
+      return modes.length === 1 && ["require","verify-ca","verify-full"].includes(modes[0]!) &&
+        ![...searchParams.keys()].some(key => /^ssl$/i.test(key));
+    } catch {
+      return false;
+    }
+  }, "DATABASE_URL remota requiere un único sslmode seguro");
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
 
@@ -157,6 +179,16 @@ const runtimeEnvSchema = z.object({
     .email("ADMIN_NOTIFICATION_EMAIL debe ser un correo electrónico válido")
     .optional(),
 }).superRefine((data, ctx) => {
+  const seen = new Set<string>();
+  for (const field of ["ENCRYPTION_KEY", "DNI_PEPPER", "OTP_PEPPER", "CREDIT_PEPPER",
+    "PORTAL_SESSION_SECRET", "CRON_SECRET"] as const) {
+    const value = data[field].trim();
+    if (value.length < 32 || seen.has(value)) {
+      ctx.addIssue({code:"custom",path:[field],message:"Se requiere una clave independiente de al menos 32 caracteres."});
+    }
+    seen.add(value);
+  }
+
   // MEDIUM-01: impedir despliegue público con TRUSTED_PROXY_MODE=none (evita bucket compartido)
   let appIsLoopback = false;
   try {

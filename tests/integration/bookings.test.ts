@@ -17,7 +17,7 @@ import { createConfirmedPlatformAdmin, requireSupabaseAdminDbUrl } from "./mfa-t
 import { adminOverview, applyReduction, chooseAgenda, moderate, setPlan } from "@/modules/establishments/management.repo";
 import { calendar, customers } from "@/modules/bookings/calendar";
 import { fixtureBooking } from "./booking-fixture";
-import { directory, reserve, profile, availability, changeStatus, updateClient, failure } from "@/modules/bookings/repo";
+import { agendaMonth, directory, reserve, profile, availability, changeStatus, updateClient, failure } from "@/modules/bookings/repo";
 
 describe("Fase 4 · agenda y cupo", () => {
   let app: ReturnType<typeof postgres>, db: RuntimeDb, owner: AccountIdentity, staff: AccountIdentity, other: AccountIdentity;
@@ -100,6 +100,15 @@ describe("Fase 4 · agenda y cupo", () => {
   }
   const read= (actor:AccountIdentity)=>runWithActorContext(db,actor, tx=>tx.execute(sql`select * from public.bookings`));
   const clients= (actor:AccountIdentity)=>runWithActorContext(db,actor, tx=>tx.execute(sql`select public_id,xmin::text as version,notes from public.establishment_clients`));
+  it("consulta un mes acotado solo para la agenda publicada y respeta su disponibilidad diaria",async()=>{
+    const [slot]=await options();
+    const {professional,date}=slot!;
+    const rows=await agendaMonth(db,a.slug,professional,date,"2099-01-01");
+    expect(rows).toHaveLength(31);
+    expect(rows[0]?.date).toBe(date);
+    expect(rows[0]?.day).toMatchObject({special:null,busy:[]});
+    expect((await agendaMonth(db,a.slug,randomUUID(),date,date))[0]?.day).toBeNull();
+  });
   if (process.env.F4_BENCHMARK==="1") {
     it("mide disponibilidad diaria con SQL y 20 solicitudes simultáneas",async()=>{
       const {measureAvailability}=await import("./booking-load");

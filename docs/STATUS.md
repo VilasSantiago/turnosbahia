@@ -2,13 +2,13 @@
 
 ## Estado vigente
 
-- **Última actualización:** 2026-12-23
+- **Última actualización:** 2026-12-24
 - **Responsabilidades desde el 17/12/2026.** Codex dirige la arquitectura, implementa, prueba y documenta. Gemini en Antigravity audita de forma independiente. El desarrollador humano decide el alcance y aprueba cada fase.
 - **Fases 2.5, 3 y 4 · Cerradas localmente el 22/12/2026.** [Entrega de Codex](#7-correcciones-de-fases-3-y-4) y [reauditoría favorable de Gemini](REVIEW.md#re-auditoría-focalizada-de-fases-25-3-y-4--22-de-diciembre-de-2026). Sin hallazgos críticos, altos ni medios abiertos. Deuda opcional de esta revisión en `2.5-L02` y `F4-L01` a `F4-L03`.
 - **Fase 5A y MVP 1A cerrados el 23/12/2026 por aprobación del responsable.** [Entrega de Codex](#fase-5a--portal-de-clientes) y [dictamen favorable de Gemini](REVIEW.md). Gemini completó la validación en Chromium y la auditoría de seguridad. Solo quedan dos observaciones opcionales, `5A-L01` y `5A-L02`.
-- **Fase 5B · Cerrada localmente.** Aprobación humana y [dictamen técnico favorable de Gemini](REVIEW.md) el 23/12/2026. La observación opcional `5B-L03` se corrigió junto con Fase 6 y espera validación en Chromium.
-- **Fase 6 · READY_FOR_GEMINI_REVIEW.** [Correcciones del dictamen conjunto](#correcciones-de-la-auditoría-conjunta). Solo pruebas sintéticas locales. Pendientes la reauditoría y la aprobación humana del cierre. Sin credenciales externas, cobros ni habilitación pública.
-- **Git.** La base actual del repositorio principal es `bbc50de` (Fase 5A), hijo de `d3f024b`. El cierre aislado `012addd` queda como referencia histórica. El árbol estaba limpio al comenzar 5B. Esta entrega queda sin commit, push ni despliegue.
+- **Fases 5B y 6 cerradas localmente.** Gemini confirmó `5B-L03` en ambos perfiles de Chromium en el [dictamen de Fase 7](REVIEW.md).
+- **Fase 7 · Cierre local autorizado por el responsable.** [Correcciones de transporte](#correcciones-de-fase-7). El dictamen previo fue condicionado. Queda pendiente la verificación independiente del diferencial y siguen vigentes las [condiciones externas](PILOT.md) para el piloto real.
+- **Interfaz pública · READY_FOR_GEMINI_REVIEW.** [Directorio y calendario](#directorio-y-calendario-públicos). Precios de Pro e Ilimitado pendientes de definición comercial. Base `740b821` con la preparación local de Fase 7 sin commit. Sin despliegue.
 
 **Para retomar.** Seguir [AGENTS.md §2.4](../AGENTS.md#24-entrega-y-auditoría-diferencial-por-fase). Actualizar esta cabecera y enlazar la última entrega y su dictamen. Los estados de entregas anteriores y del historial indican el momento en que se emitieron.
 
@@ -50,7 +50,7 @@
 ### Pendientes antes de fases posteriores / producción
 - **Riesgo conocido `R-01` (abierto, decisión definitiva antes de despliegue comercial):** `gotrue:v2.199.0` no es atómico ante llamadas directas fuera de Turnos Bahía (`provider-gotrue-limitations.test.ts`). Mitigado dentro de la aplicación por `ADR-017`/`0004`, cookies `HttpOnly` server-only y CSP; monitoreado manualmente vía `.github/workflows/provider-limitations.yml`.
 - **Validación remota de GitHub Actions:** pendiente de primer push/ejecución remota autorizada sobre runners `ubuntu-latest`.
-- **Validación en Supabase Cloud (pendiente antes de despliegue productivo):** verificar `ADR-014`, migraciones `0003`–`0015` y replicar `supabase/config.toml` (`max_enrolled_factors = 2`, política de contraseñas) en Supabase Cloud; **no se afirma compatibilidad Cloud sin prueba directa previa a producción** (ver [docs/DECISIONS.md](DECISIONS.md)).
+- **Validación en Supabase Cloud (pendiente antes de despliegue productivo):** verificar `ADR-014`, migraciones hasta `0021` y replicar `supabase/config.toml` (`max_enrolled_factors = 2`, política de contraseñas) en Supabase Cloud; **no se afirma compatibilidad Cloud sin prueba directa previa a producción** (ver [docs/DECISIONS.md](DECISIONS.md)).
 - **Inventario histórico de factores verificados:** diferido por decisión explícita (detección de sustitución externa 1-a-1 entre operaciones cerradas).
 - **Antes de usar datos reales para créditos, activar el flujo público o realizar cobros.** Dictamen jurídico sobre créditos, cancelaciones, restitución y consentimiento. P3 ya fue ratificada en [ADR-022](DECISIONS.md).
 - **SMTP Resend para Supabase Auth y programador/retención (antes de usuarios/datos reales):** Configurar SMTP Resend para correos externos de Auth (previa autorización), validar programador externo a Vercel Hobby y aprobar plazos de retención (Ley 25.326).
@@ -153,7 +153,55 @@ Instaladas con `npm ci --ignore-scripts` (versiones exactas en [package.json](..
 
 ---
 
+## Directorio y calendario públicos
+
+**24/12/2026 · Codex implementa y verifica.** El responsable autorizó esta etapa junto al cierre local de Fase 7. Base compartida `740b821`. Se conservaron los archivos anteriores de Fase 7 y el dictamen de Gemini. Sin cambios de paquetes, esquema ni cobros.
+
+- Menú público adaptable, alta de negocio separada de ingreso, portada y buscador, guías de uso, aranceles desde los límites de la base, FAQ y transición de tema con movimiento reducido. Ver [criterios y cartografía](IDENTIDAD_VISUAL.md). Nuevos componentes en `src/components/bookings/`, `theme-choice.tsx` y `src/app/directory.css`.
+- `neighborhood.ts` y `neighborhoods.json` permiten sugerir un barrio con ubicación opcional. El filtro se aplica al confirmar la búsqueda, conserva ranking y paginación y depende del nombre del barrio informado. No mide kilómetros. Los dos precios de pago quedan pendientes, configurables en el servidor.
+- `month.ts`, `agendaMonth` y componente de calendario. Una consulta acotada a 31 días con la función de agenda publicada por profesional y el motor de disponibilidad existente. Incluye horas habituales, excepciones, bloqueos y adicionales. La consulta de agenda manual conserva su tratamiento diario. La reserva vuelve a verificarse en la transacción.
+- Typecheck, lint, build standalone y diff correctos. Integración, garantías y recuperación 79/79. Unitarias 219/222, las tres de IPC de tsx bloqueadas por macOS pasaron por separado con Node y el cargador tsx. Playwright 15/33 por HTTP, los otros 18 casos bloqueados antes de iniciar Chromium. No se verificó GPS físico. Navegador integrado con datos sintéticos en 360, 390, 430, 540, 768, 960, 1120 y 1280 px sin desborde en portada y calendario. Comprobado un día sin cupo con horario de atención y otro con siete opciones. Se simplificó después el selector y se verificó el día sin cupo en desarrollo.
+- **Para Gemini.** Reauditar `F7-M01`, `F7-M02` y `F7-L01` y la interfaz pública en una sola ronda. Repetir las pruebas nativas, en particular GPS simulado de `pilot.spec.ts`, navegación y calendario en `catalog-flow.ts`. Confirmar ambos temas, acceso al directorio desde el perfil, ausencia de coordenadas en URL y conservación de adicionales entre fechas. Registrar el resultado en [REVIEW.md](REVIEW.md).
+
+## Correcciones de Fase 7
+
+**23/12/2026.** Gemini aprobó de forma condicionada la entrega. Pasaron 217/217 unitarias, 78/78 de integración, 28/28 E2E y 2/2 en desarrollo para `5B-L03`. El responsable autorizó las correcciones, el cierre y el trabajo visual. Se registra el cierre del alcance local por decisión humana, sin atribuir aprobación posterior a Gemini.
+
+- `F7-M01`. La política CSP y HSTS se calculan en el proxy al ejecutar el artefacto. Los recursos estáticos y salud evitan renovar sesiones. La prueba de standalone reprodujo la ausencia de HSTS y pasó tras el cambio con ambos orígenes en el mismo build.
+- `F7-M02`. Las conexiones remotas exigen un solo modo seguro. El cliente fuerza validación del certificado incluso con `require`. Probar la cadena de confianza y el nombre del pooler antes de Cloud.
+- `F7-L01`. Producción aborta si se activa el entorno de créditos. El ensayo de restauración reconoce solo una línea completa de terminación de COPY. Cuatro casos sintéticos correctos y restauración con 11.475 reservas, 574 fichas, 27 adicionales y 50 reservas retiradas de la copia.
+- Validación de Codex antes de la etapa visual. Los dos casos unitarios nuevos fallaron antes de corregir y luego pasaron las 30 pruebas focalizadas. 3/3 del proxy y 7/7 de HTTP standalone, typecheck, lint, build y diff correctos. La evidencia anterior de Gemini corresponde al árbol previo a estas correcciones.
+
+## Fase 7 — Preparación local del piloto
+
+**23/12/2026 · Codex implementa y verifica. Gemini audita el conjunto desde `740b821`.** El responsable aprobó el cierre de Fase 6 y continuar con el roadmap. Se mantiene ADR-023. No hubo cambios de dependencias, esquema, permisos de DB, política comercial ni activaciones externas.
+
+### Revisión de cambios y riesgos
+
+- **Arranque y pagos.** Se revisaron las rutas de configuración y sus consumidores (27 archivos de `src` con `getRuntimeEnv` y 9 con `paymentConfig`, incluidas definiciones). En la base se aceptaban roles de migración y secretos compartidos. `src/lib/env.ts` ahora los rechaza. Revisar compatibilidad del pool y validar el rol efectivo antes de Cloud. `src/modules/credits/local.ts` y `src/modules/payments/config.ts` separan la configuración de las operaciones criptográficas del proveedor. Esto corrige un 500 de Webpack por `node:crypto` en la compilación de instrumentación. Se conservan los requisitos de entorno local.
+- **Portal y navegación.** `5B-L03` se reprodujo en la reauditoría previa. `ShowCredit` se entrega desactivado en HTML hasta hidratar y evita mostrar respuestas recibidas con el documento oculto. El recorrido espera habilitación y respuesta HTTP sin esperas fijas. Incluye foco al pedir y corregir OTP, destino del salto principal, etiquetas, contraste, movimiento reducido, aviso de correo desactivado y recuperación de errores en `src/app/error.tsx` y `not-found.tsx`.
+- **Revisión transversal.** Barrido de archivos versionados y nuevos no ignorados en seis categorías de depuración, credenciales, controles permisivos, secretos por defecto, acceso y criptografía. Se distinguieron ejemplos y fixtures de los caminos de ejecución. Queda riesgo residual de `unsafe-inline` en CSP para Next. Validar HSTS en el artefacto con HTTPS, proxy, rol en Cloud y `R-01` antes de producción. No se repitió la caracterización separada de las limitaciones de GoTrue.
+- **Operación.** [Guía del piloto](PILOT.md), dos comandos y validación compartida de URL en `tests/ops/`. No se instalaron monitores. Los indicadores son agregados locales. Requieren un operador y una política de alertas antes del piloto.
+
+### Evidencia del implementador
+
+| Verificación | Resultado y límites |
+| --- | --- |
+| Estática | Typecheck, lint, build standalone y `git diff --check` OK. En desarrollo con Webpack, 200 en salud, registro y portal tras la corrección. `npm audit --omit=dev` sin hallazgos. Auditoría completa con cuatro moderados de desarrollo ya registrados |
+| Vitest | 214/217 en unitarias, incluidos 6/6 de `tests/unit/pilot.test.ts`. Tres casos de `migrator.test.ts` bloqueados por `listen EPERM` al crear IPC de tsx. Sus comprobaciones separadas con `node --import tsx` pasaron 3/3. Repetir CLI nativa |
+| Integración local | Corrida inicial 77/78 con 19 avisos pendientes. El aviso válido de `notification-outbox.test.ts` quedó fuera del lote. Se asignaron prioridades 1 y 2 solo a los datos de prueba de los dos lotes, sin modificar aserciones ni lógica productiva. Segunda corrida con 13 pendientes, 78/78 entre aplicación, garantías y recuperación. Adicionalmente 19/19 en las suites de reservas y portal con `F4_HTTP` y `F5_HTTP` |
+| Playwright | 12/28 pasaron por HTTP. Los 16 casos de navegador y los dos optativos de `F5B_UI=1` no iniciaron Chromium por `bootstrap_check_in` de macOS. No equivalen a una validación del recorrido. Nuevos controles en `tests/e2e/pilot.spec.ts` y ajustes en `credits-flow.ts` y `portal.spec.ts` |
+| Revisión interactiva complementaria | Navegador integrado sobre standalone. Directorio, portal, ingreso y registro en 360, 390, 430 y 1280 px sin desborde horizontal ni campos visibles sin etiqueta en la comprobación DOM. Salto al contenido con Enter en las cuatro pantallas. Cambio de tema en directorio y portal. Sin errores de consola observados. Pendientes flujos autenticados y tecnologías de asistencia |
+| Disponibilidad | 100 locales de 50 reservas, concurrencia 20, 100 precalentamientos y 1000 consultas al handler en proceso. Fría 220,97 ms. p50 49,72 ms, p95 76,96 ms y p99 92,76 ms. El p95 cumple el objetivo local, sin red externa |
+| Operación | `pg_dump` y `pg_restore` sobre instantánea de agenda. Segundo ensayo con 11.346 reservas, 546 fichas y 25 adicionales idénticos. Baja de 50 reservas en copia temporal y recuento original intacto. Métricas con código 2 por avisos e incidencias sintéticas. Ambos comandos rechazaron el rol web con código 1 |
+
+**Para Gemini.** Revisar el diff y archivos nuevos, el límite de entorno web, las rutas de pagos deshabilitadas y las utilidades temporales. Repetir las unitarias nativas y la suite Chromium sin reintentos en ambos perfiles según [guía](PILOT.md). Confirmar `5B-L03` en desarrollo, incluida ocultación y canje. Registrar el dictamen en [REVIEW.md](REVIEW.md). No declarar cierre ni habilitación pública.
+
+---
+
 ## Fase 6 — Mercado Pago en pruebas locales
+
+**Cierre local aprobado el 23/12/2026.** [Reauditoría favorable](REVIEW.md) y aprobación humana. El historial de entregas que sigue corresponde al trabajo anterior al commit `740b821`.
 
 ### Correcciones de la auditoría conjunta
 
@@ -408,3 +456,8 @@ Next.js arrancó en desarrollo con Turbopack y la opción de sondeo para entorno
 | 2026-12-23 | Codex → Gemini | Correcciones 5B-M01, M02, L01 a L03 y circuito de pagos local. Base `bbc50de`. | READY_FOR_GEMINI_REVIEW |
 | 2026-12-23 | Gemini → Humano | [Dictamen conjunto](REVIEW.md) favorable en 5B y condicionado en 6. | 5B cerrada localmente |
 | 2026-12-23 | Codex → Gemini | Correcciones autorizadas F6-H01, F6-M01 a M03, F6-L01 a L03 y 5B-L03. | READY_FOR_GEMINI_REVIEW |
+| 2026-12-23 | Gemini → Humano | Reauditoría de Fase 6 favorable. `5B-L03` opcional sigue abierto. | [Dictamen](REVIEW.md) |
+| 2026-12-23 | Humano → Codex | Aprueba el cierre local de Fase 6 y la continuación con Fase 7. | Base `740b821` |
+| 2026-12-23 | Codex → Gemini | Preparación local de Fase 7. Repetir pruebas bloqueadas por el entorno. | READY_FOR_GEMINI_REVIEW |
+| 2026-12-23 | Humano → Codex | Autoriza corregir el dictamen condicionado de la Fase 7, su cierre local y la mejora de interfaz pública. | Sin autorización de despliegue |
+| 2026-12-24 | Codex → Gemini | Remediación de Fase 7 y [directorio y calendario públicos](#directorio-y-calendario-públicos). | READY_FOR_GEMINI_REVIEW |

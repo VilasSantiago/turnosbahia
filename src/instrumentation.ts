@@ -51,6 +51,9 @@ export function validateRuntimeOnStartup(
     throw new RuntimeEnvIsolationError(forbiddenPresent);
   }
 
+  if (rawEnv.NODE_ENV === "production" && rawEnv.LOCAL_CREDIT_SANDBOX === "1") {
+    throw new RuntimeEnvIsolationError(["LOCAL_CREDIT_SANDBOX"]);
+  }
   parseRuntimeEnv(rawEnv);
   return { validated: true };
 }
@@ -63,7 +66,7 @@ export async function register(): Promise<void> {
   try {
     const startup=validateRuntimeOnStartup(process.env);
     if(startup.validated && process.env.LOCAL_MP_SANDBOX==="1"){
-      const {paymentConfig}=await import("@/modules/payments/provider");
+      const {paymentConfig}=await import("@/modules/payments/config");
       if(!paymentConfig())throw new Error("Entorno local de pagos no permitido");
     }
   } catch (error) {

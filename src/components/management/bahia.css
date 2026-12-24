@@ -32,7 +32,7 @@
   --blue: light-dark(#204bd6, #a0c6ff);
   --soft: light-dark(#e8efff, #193963);
   --line: light-dark(#d2ddee, #345074);
-  --stroke: light-dark(#798aa3, #7892b8);
+  --stroke: light-dark(#71809a, #7892b8);
   --sky: light-dark(#c4e6ff, #133d77);
   --window: light-dark(#2664ca, #ffd081);
   --stone: light-dark(#fff, #8eade1);
@@ -97,7 +97,7 @@
   background: var(--surface); font: 450 1rem/1.4 "Geist Bahia", system-ui, sans-serif;
 }
 .bahia input[type=datetime-local] { appearance: none; }
-.bahia input::placeholder { color: var(--muted); }
+.bahia :is(input,textarea)::placeholder { color: var(--muted); opacity: 1; }
 .bahia [aria-invalid=true] { outline: 2px solid var(--danger); }
 .bahia small, .bahia summary span { color: var(--muted); font-size: .84rem; font-weight: 450; }
 .bahia summary { font-size: .94rem; color: var(--blue); padding-block: 10px; font-weight: 650; }
@@ -213,4 +213,49 @@
 @media (min-width: 860px) {
   .bh-work { grid-template-columns: minmax(240px, 27%) minmax(0,1fr); }
   .bh-work .bh-people { flex-direction: column; }
+}
+
+/* El encabezado de los paneles mantiene sus acciones de gestión. */
+.bahia[data-public] .bh-width {width:min(1180px,100% - 32px)}
+.bahia[data-public] .bh-header {gap:10px;flex-wrap:wrap;padding-block:10px}
+.bh-menu {display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:var(--soft);color:var(--blue)}
+#public-links {display:none;flex-basis:100%;padding:6px 0}
+#public-links[data-open=true] {display:block}
+.bh-sections,.bh-entry {display:flex;gap:6px;flex-direction:column}
+.bh-sections a {display:flex;align-items:center;min-height:44px;font-weight:560;font-size:.94rem}
+.bh-entry {padding-top:10px;border-top:1px solid var(--line);gap:12px}
+.bh-entry .bh-account {justify-content:center}
+.bh-entry .bh-button {font-size:.9rem;padding:9px 14px;gap:5px}
+.bahia[data-public] .bh-brand {white-space:nowrap}
+.bahia[data-public] .bh-brand svg {width:40px}
+@media(min-width:540px){
+  .bahia[data-public] .bh-width {width:min(1180px,100% - 64px)}
+  .bh-entry {flex-direction:row;justify-content:flex-end;gap:24px}
+}
+@media(min-width:1120px){
+  .bahia[data-public] .bh-header {gap:20px;flex-wrap:nowrap;min-height:84px}
+  .bahia[data-public] .bh-brand {font-size:1.4rem;margin-right:0}
+  #public-links,#public-links[data-open=true] {display:contents}
+  .bh-menu {display:none}
+  .bh-entry,.bh-sections {flex-direction:row;align-items:center;gap:20px;padding:0;border:0}
+  .bh-sections {order:1;margin-inline:auto;gap:clamp(16px,1.8vw,28px)}
+  .bh-sections a {font-size:.9rem;position:relative}
+  .bh-sections a::after {content:"";position:absolute;bottom:2px;left:0;width:100%;height:2px;background:var(--blue);transform:scaleX(0);transform-origin:left}
+  .bahia[data-public] .bh-theme {order:2}
+  .bh-entry {order:3}
+  .bh-sections a:is(:hover,:focus-visible)::after {transform:scaleX(1)}
+}
+@media(prefers-reduced-motion:no-preference){
+  .bahia,.bahia :is(header,.bh-card,.bh-note,.bh-avatar,.bh-theme,.bh-menu,.bh-secondary,.bh-tag,input,select,textarea,summary,small,h2,h3,p,a,.tb-days a) {
+    transition:background-color .28s ease,color .24s ease,border-color .28s ease,box-shadow .22s ease;
+  }
+  .bh-sky :is(path,g,circle){transition:fill .4s ease,stroke .4s ease}
+  .bh-theme svg {animation:bh-turn .32s ease-out}
+  .bh-sections a::after,.tb-shop .bh-back svg,.bh-entry .bh-button svg {transition:transform .22s ease}
+  @keyframes bh-turn {from {opacity:.35;transform:rotate(-40deg) scale(.76)}}
+}
+@media(hover:hover){
+  .bh-entry .bh-button:hover svg {transform:rotate(90deg)}
+  .tb-shop .bh-back:hover svg {transform:translateX(4px)}
+  .bh-sections a:hover {color:var(--blue)}
 }

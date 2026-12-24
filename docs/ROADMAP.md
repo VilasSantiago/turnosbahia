@@ -56,7 +56,7 @@ Plan de ejecución incremental por verticales verificables. **No se avanza de fa
   - Perfil comercial público (`/<slug>`) *mobile-first* con enlace opcional `wa.me` y flujo de reserva paso a paso.
   - Motor transaccional de reservas (`EXCLUDE USING gist` + `pg_advisory_xact_lock` + snapshots inmutables + enforcement de cupo mensual `Free`/`Pro`).
   - P1 ratificada el 22/12/2026. Calendario, carga manual, estados, historial, notas operativas, bloqueo de clientes y avisos con recordatorios. Mantener deshabilitadas señas y créditos hasta MVP 1B.
-- **Estado al 22/12/2026.** Implementación entregada para auditoría, con pruebas de concurrencia, disponibilidad y reserva web local. Quedan las verificaciones de [STATUS.md $7](STATUS.md) y el dictamen independiente antes del cierre.
+- **Cerrada localmente el 22/12/2026.** [Correcciones y cierre](STATUS.md#7-correcciones-de-fases-3-y-4).
 - **Compuertas obligatorias:** Criterios 1–4, 7–8, 11–13 aplicables de [Requisitos](REQUIREMENTS.md), revisión de UI y ambas auditorías de seguridad.
 
 ---
@@ -79,7 +79,7 @@ Plan de ejecución incremental por verticales verificables. **No se avanza de fa
 ---
 
 ## Fase 6 — Vertical 5 (MVP 1B): Señas con Mercado Pago (OAuth + Webhooks Idempotentes)
-**Implementación local del 23/12/2026.** Se autorizaron exclusivamente las referencias de la API oficial, sin herramientas adicionales. [Entrega y límites](STATUS.md#fase-6--mercado-pago-en-pruebas-locales). Faltan la reauditoría de las correcciones de `0021`, la prueba externa y la aprobación jurídica antes de usar datos o fondos reales.
+**Cerrada localmente el 23/12/2026.** [Reauditoría favorable](REVIEW.md) de las correcciones de `0021` y aprobación del responsable. [Alcance de pruebas](STATUS.md#fase-6--mercado-pago-en-pruebas-locales) con la API oficial como única referencia y sin herramientas adicionales. Siguen pendientes la validación externa y el dictamen jurídico antes de cualquier uso real.
 
 - **Objetivo:** Habilitar el cobro directo de señas profesional ↔ cliente en Plan Ilimitado con tolerancia total a fallos de red y pagos tardíos.
 - **Entregables:**
@@ -92,6 +92,9 @@ Plan de ejecución incremental por verticales verificables. **No se avanza de fa
 ---
 
 ## Fase 7 — Hardening, Pruebas E2E y Lanzamiento Piloto en Bahía Blanca
+
+**Cierre local autorizado el 23/12/2026.** [Correcciones y verificación pendiente](STATUS.md#correcciones-de-fase-7). [Entrega local](STATUS.md#fase-7--preparación-local-del-piloto) y [condiciones del piloto](PILOT.md). Lanzamiento, fondos y datos reales sin habilitar.
+
 - **Objetivo:** Validar calidad integral de producción y preparar despliegue controlado.
 - **Entregables:**
   - Suite Playwright E2E completa en viewport móvil (`390×844`) y desktop.
@@ -100,6 +103,10 @@ Plan de ejecución incremental por verticales verificables. **No se avanza de fa
   - Desplegar solo con autorización y alojamiento apto para el uso previsto. Hobby queda limitado a validación no comercial. Verificar previamente programador, presupuesto y backups.
 
 ---
+
+## Interfaz pública y calendario
+
+Etapa autorizada tras el cierre local de Fase 7. El [directorio y calendario](STATUS.md#directorio-y-calendario-públicos) incluyen búsqueda por barrio sugerido, información para clientes y negocios, comparación de planes y disponibilidad mensual. Faltan importes comerciales definitivos y revisión independiente.
 
 ## Post-MVP (Iteraciones futuras)
 1. **UI multi-profesional completa en Plan Ilimitado:** Alta y gestión de múltiples profesionales/sillas y cuentas `staff` desde el panel *(modelo de BD ya listo desde Fase 2)*.

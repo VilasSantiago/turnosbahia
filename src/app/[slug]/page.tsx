@@ -13,13 +13,13 @@ export default async function PublicShop({params,searchParams}:{params:Promise<{
   if (!shop) notFound();
   const phone=shop.whatsapp?.replace(/\D/g,"");
   const people=[...new Map(shop.offers.map(o=>[o.professional,o])).values()];
-  return <Shell>
+  return <Shell publicNav>
     <BackLink href="/">Todos los locales</BackLink>
     <div className="bh-stack">
       <section className="bh-card bh-stack">
         <div className="bh-between"><div><small>{shop.category}</small><h1>{shop.name}</h1></div>
           {phone && <a className="bh-button bh-secondary" href={"https://wa.me/"+phone} rel="noreferrer" target="_blank">
-            <MessageCircle size={18} aria-hidden="true"/>WhatsApp</a>}</div>
+            <MessageCircle size={18} aria-hidden="true"/>WhatsApp<span className="sr-only"> (se abre en otra pestaña)</span></a>}</div>
         {shop.description && <p>{shop.description}</p>}
         <p className="tb-detail"><MapPin aria-hidden="true" size={18}/>{[shop.address,shop.area,shop.city].filter(Boolean).join(", ")}</p>
       </section>

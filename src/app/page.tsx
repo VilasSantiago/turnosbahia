@@ -1,5 +1,9 @@
 import Link from "next/link";
-import { ArrowRight, MapPin, Search } from "lucide-react";
+import Form from "next/form";
+import { ArrowRight, CalendarCheck, CalendarDays, MapPin, Search, SlidersHorizontal, Store } from "lucide-react";
+import "./directory.css";
+import {Nearby} from "@/components/bookings/nearby";
+import {Information} from "@/components/bookings/information";
 import { Shell, Skyline } from "@/components/management/bahia";
 import { amount, dateLabel, pair, today, type Query } from "@/components/bookings/reservation";
 import { getRuntimeDb } from "@/db";
@@ -32,7 +36,7 @@ async function Shop({shop,date,showTimes}:{shop:Profile;date:string;showTimes:bo
       <div className="tb-slots">{times.map(t=><Link key={t.start}
         href={link+"?"+params+"&hora="+encodeURIComponent(new Date(t.start).toISOString())+"#reservar"}>{t.time}</Link>)}</div>
     </div>}
-    <Link className="bh-back" href={link+"?"+params+(first?"#reservar":"")}>{first?"Ver turnos":"Ver perfil"}<ArrowRight size={17} aria-hidden="true"/></Link>
+    <Link className="bh-back" href={link+"?"+params+(first?"#reservar":"")} aria-label={`${first?"Ver turnos":"Ver perfil"} de ${shop.name}`}>{first?"Ver turnos":"Ver perfil"}<ArrowRight size={17} aria-hidden="true"/></Link>
   </article>;
 }
 
@@ -45,23 +49,34 @@ export default async function HomePage({searchParams}:{searchParams:Promise<Quer
   const date=parseDay(query.fecha);
   const searched=!!(Object.values(f).some(Boolean)||date);
   const url=(n:number)=>"/?"+new URLSearchParams({...f,fecha:date??"",page:String(n)})+"#resultados";
-  return <Shell>
+  return <Shell publicNav>
     <section className="bh-hero tb-home">
-      <div><h1><span className="sr-only">Turnos Bahía · </span>Encontrá tu turno<br/><strong>en Bahía Blanca.</strong></h1>
-        <p>Elegí un servicio y reservá sin crear una cuenta.</p>
-        <Link className="bh-button bh-secondary" href="/mi-turno">Mis turnos</Link></div>
+      <div><h1><span className="sr-only">Turnos Bahía · </span>Reservá tu turno<br/><strong>en Bahía Blanca.</strong></h1>
+        <p>Buscá un servicio cerca tuyo y elegí el horario que te quede cómodo. Sin crear una cuenta.</p>
+        <Link className="tb-visits" href="/mi-turno"><CalendarCheck size={19} aria-hidden="true"/>Mis turnos<ArrowRight size={16} aria-hidden="true"/></Link>
+      </div>
       <Skyline/>
     </section>
-    <form className="bh-card tb-search" action="/#resultados" method="get">
-      <label>Buscar<input type="search" name="q" placeholder="Local o rubro" defaultValue={f.q} maxLength={80}/></label>
-      <label>Categoría<select name="category" defaultValue={f.category}><option value="">Todas</option>
-        {categories.map(c=><option key={c.slug} value={c.slug}>{c.name}</option>)}</select></label>
-      <label>Servicio<input name="service" placeholder="Ej. Corte" defaultValue={f.service} maxLength={100}/></label>
-      <label>Barrio<input name="area" placeholder="Toda la ciudad" defaultValue={f.area} maxLength={80}/></label>
-      <label>Fecha<input type="date" name="fecha" defaultValue={date}/></label>
-      <button type="submit" className="bh-button"><Search size={19} aria-hidden="true"/>Buscar</button>
-    </form>
-    <div className="bh-between tb-heading" id="resultados">
+    <Form id="directorio" key={JSON.stringify([f,date])} role="search" aria-label="Buscar turnos"
+      className="bh-card tb-finder" action="/#resultados" prefetch={false}>
+      <div className="tb-search-row">
+        <label><span><Store size={17} aria-hidden="true"/>¿Qué buscás?</span>
+          <input type="search" name="q" placeholder="Servicio, local o rubro" defaultValue={f.q} maxLength={80}/></label>
+        <Nearby initial={f.area}/>
+        <label><span><CalendarDays size={17} aria-hidden="true"/>Fecha</span>
+          <input type="date" name="fecha" defaultValue={date}/></label>
+        <button type="submit" className="bh-button"><Search size={19} aria-hidden="true"/>Buscar</button>
+      </div>
+      <details open={!!(f.category||f.service)}>
+        <summary><SlidersHorizontal size={16} aria-hidden="true"/>Más filtros</summary>
+        <div className="tb-pair">
+          <label>Categoría<select name="category" defaultValue={f.category}><option value="">Todas</option>
+            {categories.map(c=><option key={c.slug} value={c.slug}>{c.name}</option>)}</select></label>
+          <label>Servicio<input name="service" placeholder="Ej. Corte" defaultValue={f.service} maxLength={100}/></label>
+        </div>
+      </details>
+    </Form>
+    <div className="bh-between tb-heading" id="resultados" tabIndex={-1}>
       <h2>{searched?"Resultados":"Explorá los locales"}</h2>
       {searched && <Link href="/" className="bh-back">Limpiar filtros</Link>}
     </div>
@@ -72,9 +87,9 @@ export default async function HomePage({searchParams}:{searchParams:Promise<Quer
       {page>1 && <Link href={url(page-1)} className="bh-back">Anterior</Link>}
       <small>Página {page}</small>{more && <Link href={url(page+1)} className="bh-back">Siguiente</Link>}
     </nav>}
-    <footer className="bh-between tb-footer"><h2>¿Atendés en Bahía?</h2>
-      <div className="bh-row"><Link href="/login" className="bh-back">Iniciar sesión</Link>
-        <Link href="/registro" className="bh-button">Crear cuenta</Link></div>
+    <Information/>
+    <footer className="bh-between tb-footer"><strong>Turnos Bahía</strong>
+      <Link href="/#directorio" className="bh-back">Volver al directorio</Link>
     </footer>
   </Shell>;
 }

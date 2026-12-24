@@ -70,6 +70,9 @@ export async function exerciseCatalog(admin:Page, owner:Page, uid:string) {
     const result=guest.getByRole("article").filter({hasText:shop});
     await result.getByRole("link",{name:"09:00",exact:true}).click();
     await expect(guest.getByRole("radio",{name:"09:00"})).toBeChecked();
+    const month=guest.getByRole("region",{name:"Calendario de turnos"});
+    await expect(month.locator('a[aria-current="date"]')).toHaveAttribute("data-open","true");
+    await expect(month).toContainText("Atención de 09:00");
     for (const width of [360,390,430,1280]) {
       await guest.setViewportSize({width,height:820});
       expect(await guest.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);

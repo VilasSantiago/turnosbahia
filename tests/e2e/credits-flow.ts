@@ -57,7 +57,13 @@ export async function exerciseCredits(owner:Page,guest:Page,shop:string,contact:
       await expect(visit).toContainText("Cancelado por vos");
     }
     await reserve();
-    await guest.getByRole("button",{name:"Ver código"}).click();
+    const reveal=guest.getByRole("button",{name:"Ver código",exact:true});
+    await expect(reveal).toBeEnabled();
+    const [response]=await Promise.all([
+      guest.waitForResponse(r=>r.request().method()==="POST" && new URL(r.url()).pathname==="/api/portal"),
+      reveal.click(),
+    ]);
+    expect(response.status()).toBe(200);
     const shown=guest.locator('output strong[translate="no"]');
     const code=await shown.innerText();
     expect(/^TB-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/.test(code)).toBe(true);

@@ -2,14 +2,7 @@ import "server-only";
 import {randomInt} from "node:crypto";
 import {computeHmacSha256,decryptAes256Gcm,encryptAes256Gcm,type EncryptedPayload} from "@/lib/crypto";
 
-type Config=Record<string,string|undefined>;
-export function enabled(env:Config=process.env){
-  if(env.LOCAL_CREDIT_SANDBOX!=="1" || !["test","development"].includes(env.NODE_ENV??"") || env.RESEND_API_KEY || env.EMAIL_TRANSPORT_MODE==="resend")return false;
-  try{
-    return [env.APP_URL,env.DATABASE_URL,env.NEXT_PUBLIC_SUPABASE_URL].every(value=>
-      !!value && ["127.0.0.1","localhost","[::1]"].includes(new URL(value).hostname));
-  }catch{return false;}
-}
+export {enabled} from "./local";
 type Keys={ENCRYPTION_KEY:string;ENCRYPTION_KEY_VERSION:number;CREDIT_PEPPER:string};
 export type Scope={identity:string;establishment:string;credit:string};
 const alphabet="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";

@@ -33,7 +33,7 @@ function hasSupabaseAuthCookie(request: NextRequest): boolean {
  * propaga los encabezados de caché de `@supabase/ssr` e impide caché compartida
  * en respuestas autenticadas o de autenticación (HIGH-03).
  */
-export async function proxy(request: NextRequest) {
+async function sessionResponse(request: NextRequest) {
   const { pathname } = request.nextUrl;
   if (pathname==="/mi-turno" || pathname==="/api/portal") {
     const response=NextResponse.next();
@@ -101,8 +101,49 @@ export async function proxy(request: NextRequest) {
   return response;
 }
 
-export const config = {
-  matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|api/health|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
-  ],
-};
+function buildContentSecurityPolicy(isProduction: boolean, isHttpsAppUrl: boolean): string {
+  // Producción: estrictamente SIN 'unsafe-eval'.
+  // Desarrollo: permite 'unsafe-eval' y WebSockets locales requeridos por Fast Refresh / HMR.
+  // Nota CSP: 'unsafe-inline' en script-src permite los scripts bootstrap RSC de Next.js App Router
+  // mientras se prepara middleware con nonces por solicitud en Fase 2; prohibido inyectar scripts
+  // inline propios (dangerouslySetInnerHTML) según AGENTS.md.
+  const scriptSrc = isProduction
+    ? "script-src 'self' 'unsafe-inline'"
+    : "script-src 'self' 'unsafe-inline' 'unsafe-eval'";
+
+  const connectSrc = isProduction
+    ? "connect-src 'self'"
+    : "connect-src 'self' ws: wss: http://127.0.0.1:* http://localhost:*";
+
+  const directives = [
+    "default-src 'self'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+    "object-src 'none'",
+    "img-src 'self' data: blob:",
+    "font-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    scriptSrc,
+    connectSrc,
+  ];
+
+  if (isProduction && isHttpsAppUrl) {
+    directives.push("upgrade-insecure-requests");
+  }
+
+  return directives.join("; ");
+}
+
+// APP_URL se resuelve al iniciar el artefacto portable, independientemente del build.
+export async function proxy(request: NextRequest) {
+  const path = request.nextUrl.pathname;
+  const bypass = path === "/api/health" || path.startsWith("/_next/") ||
+    /\.(?:svg|png|jpg|jpeg|gif|webp|ico)$/i.test(path);
+  const response = bypass ? NextResponse.next() : await sessionResponse(request);
+  const production = process.env.NODE_ENV === "production";
+  const https = production && new URL(getRuntimeEnv().APP_URL).protocol === "https:";
+  response.headers.set("Content-Security-Policy", buildContentSecurityPolicy(production, https));
+  if (https) response.headers.set("Strict-Transport-Security", "max-age=63072000; includeSubDomains; preload");
+  return response;
+}

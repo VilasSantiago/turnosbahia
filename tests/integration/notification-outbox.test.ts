@@ -1462,6 +1462,8 @@ describe("Fase 2.4 — Transactional Outbox (notification_outbox), Resend HTTP, 
       ),
     ).rejects.toSatisfy((e: unknown) => getPgCode(e) === "22023");
 
+    // Reservar prioridades 1 y 2 para ambos lotes de prueba. Los avisos normales (10–70)
+    // pueden quedar pendientes de otras suites y desplazar estas filas del lote acotado.
     // Inyectar fila OTP corrupta (keyVersion como string) directamente vía migrador + encolar fila válida
     const [corruptOtp] = await migratorSql!<{ id: string }[]>`
       INSERT INTO public.notification_outbox (
@@ -1476,7 +1478,7 @@ describe("Fase 2.4 — Transactional Outbox (notification_outbox), Resend HTTP, 
       VALUES (
         ${`m01:corrupt:otp:${ts}`},
         'client_dni_otp',
-        10,
+        1,
         'b***d@example.com',
         '{"ciphertext":"aa","iv":"bb","authTag":"cc","keyVersion":"1"}'::jsonb,
         now() + interval '10 minutes',
@@ -1489,6 +1491,7 @@ describe("Fase 2.4 — Transactional Outbox (notification_outbox), Resend HTTP, 
     const validInMixed = await enqueueNotification(runtimeDb, {
       actorUserId: owner.id,
       idempotencyKey: `m01:valid:admin:${ts}`,
+      priority: 2,
       recipientEmail: "valid.mixed@example.com",
       establishmentId: est.establishmentId,
       encryption: encryptionConfig,
@@ -1627,6 +1630,7 @@ describe("Fase 2.4 — Transactional Outbox (notification_outbox), Resend HTTP, 
     const versionedRem = await enqueueNotification(runtimeDb, {
       actorUserId: owner.id,
       idempotencyKey: `m02:cron:rem:${ts}`,
+      priority: 2,
       recipientEmail: "rem.versioned@example.com",
       establishmentId: est.establishmentId,
       bookingId: await fixtureBooking(migratorSql!,est.establishmentId,4),
@@ -1644,6 +1648,7 @@ describe("Fase 2.4 — Transactional Outbox (notification_outbox), Resend HTTP, 
     const adminNotice = await enqueueNotification(runtimeDb, {
       actorUserId: owner.id,
       idempotencyKey: `m02:cron:admin:${ts}`,
+      priority: 1,
       recipientEmail: "admin.cron@example.com",
       establishmentId: est.establishmentId,
       encryption: encryptionConfig,

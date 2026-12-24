@@ -6,6 +6,7 @@ import {Shell,BackLink} from "@/components/management/bahia";
 import {QuoteForm} from "@/components/bookings/confirm";
 import {listCredits} from "@/modules/credits/repo";
 import {Access,PortalAction,ShowCredit} from "@/components/portal/forms";
+import {getRuntimeEnv} from "@/lib/env";
 import {getRuntimeDb} from "@/db";
 import {getAuthenticatedActor} from "@/modules/identity/session";
 import {parseDay} from "@/modules/bookings/input";
@@ -59,7 +60,7 @@ export default async function Portal({searchParams}:{searchParams:Promise<Query>
   const [jar,query]=await Promise.all([cookies(),searchParams]);
   const param=(key:string)=>typeof query[key]==="string"?query[key]:undefined;
   if(jar.getAll().some(c=>c.name.startsWith("sb-")) && (await getAuthenticatedActor())?.platformRole==="platform_admin")
-    return <Shell><p>Cerrá la sesión administrativa para usar el portal de clientes.</p></Shell>;
+    return <Shell publicNav><h1>Mis turnos</h1><p>Cerrá la sesión administrativa para usar el portal de clientes.</p></Shell>;
   const token=jar.get(portalCookie)?.value??"";
   const page=z.coerce.number().int().min(1).max(10000).safeParse(param("pagina")).data??1;
   const ref=z.uuid().safeParse(param("turno")).data;
@@ -67,7 +68,7 @@ export default async function Portal({searchParams}:{searchParams:Promise<Query>
     token?history(getRuntimeDb(),token,ref,ref?1:page):null,
     token && !ref?listCredits(getRuntimeDb(),token):null,
   ]);
-  if(!rows)return <Shell><BackLink href="/">Buscar un turno</BackLink>
+  if(!rows)return <Shell publicNav><BackLink href="/">Buscar un turno</BackLink>
     <div className="portal-layout">
       <section className="portal-intro bh-stack">
         <h1>Mis turnos</h1>
@@ -83,13 +84,15 @@ export default async function Portal({searchParams}:{searchParams:Promise<Query>
       </section>
       <section className="bh-card bh-stack">
         <h2><ShieldCheck aria-hidden="true"/>Acceso por correo</h2>
+        {getRuntimeEnv().EMAIL_TRANSPORT_MODE==="disabled" &&
+          <p className="bh-note">El envío de correos está desactivado. En este entorno de prueba el código no llegará a tu casilla.</p>}
         <Access/>
         <small>Tu sesión dura 30 minutos. No compartas el código de verificación.</small>
       </section>
     </div></Shell>;
-  if(ref)return <Shell>{rows[0]?<Move visit={rows[0]} token={token} day={param("fecha")}/>:
-    <><BackLink href="/mi-turno">Mis turnos</BackLink><p>No encontramos ese turno.</p></>}</Shell>;
-  return <Shell>
+  if(ref)return <Shell publicNav>{rows[0]?<Move visit={rows[0]} token={token} day={param("fecha")}/>:
+    <><BackLink href="/mi-turno">Mis turnos</BackLink><h1>No encontramos ese turno</h1><p>Volvé al listado para consultar tus reservas.</p></>}</Shell>;
+  return <Shell publicNav>
     <div className="bh-between"><h1>Mis turnos</h1><PortalAction/></div>
     <div className="portal-layout">
       <section className="bh-stack">

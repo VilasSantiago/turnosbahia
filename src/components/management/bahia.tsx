@@ -13,9 +13,9 @@ export function formatDate(value: Date) {
     timeZone: "America/Argentina/Buenos_Aires" }).format(value);
 }
 
-export function Shell({ children, admin = false }: { children: ReactNode; admin?: boolean }) {
+export function Shell({ children, admin = false, publicNav = false }: { children: ReactNode; admin?: boolean; publicNav?:boolean }) {
   return (
-    <Theme account={<Link className="bh-account" href={admin ? "/admin" : "/cuenta"}>
+    <Theme publicNav={publicNav} account={<Link className="bh-account" href={admin ? "/admin" : "/cuenta"}>
       {admin ? <ShieldCheck aria-hidden="true" size={19}/> : <CircleUserRound aria-hidden="true" size={19}/>}
       {admin ? "Panel admin" : "Mi cuenta"}
     </Link>} brand={<Link className="bh-brand" href="/" translate="no">
@@ -25,7 +25,7 @@ export function Shell({ children, admin = false }: { children: ReactNode; admin?
       </svg>
       Turnos Bahía
     </Link>}>
-      <main id="main-content" className="bh-width bh-main">{children}</main>
+      <main id="main-content" tabIndex={-1} className="bh-width bh-main">{children}</main>
     </Theme>
   );
 }

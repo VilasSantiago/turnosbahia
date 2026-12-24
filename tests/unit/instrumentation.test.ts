@@ -8,6 +8,10 @@ import { toSafeErrorMetadata } from "@/lib/logger";
 import { TEST_UNIT_ENV } from "../setup/unit-env";
 
 describe("instrumentation fail-fast al arrancar servidor (HIGH-02)", () => {
+  it("impide iniciar producción con créditos locales aunque no se configuren pagos", () => {
+    expect(() => validateRuntimeOnStartup({...TEST_UNIT_ENV,NODE_ENV:"production",LOCAL_CREDIT_SANDBOX:"1"}))
+      .toThrow(/LOCAL_CREDIT_SANDBOX/);
+  });
   it("falla inmediatamente en runtime nodejs si falta configuración crítica", () => {
     const brokenEnv: Record<string, string | undefined> = {
       ...TEST_UNIT_ENV,

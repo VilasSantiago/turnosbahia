@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Form from "next/form";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, CalendarCheck2 } from "lucide-react";
@@ -10,9 +11,9 @@ import type { BookingInput } from "@/modules/bookings/input";
 export function QuoteForm({action,controls,children}:{action:string;controls:ReactNode;children:ReactNode}) {
   const [dirty,setDirty]=useState(false);
   return <>
-    <form className="bh-stack" method="get" action={action} onChange={()=>setDirty(true)}>
+    <Form className="bh-stack" prefetch={false} action={action} onChange={()=>setDirty(true)}>
       {controls}
-    </form>
+    </Form>
     {dirty?<p role="status" className="bh-note">Consultá los horarios para actualizar la selección.</p>:children}
   </>;
 }
@@ -52,7 +53,7 @@ export function Confirm({selection,slots,at,manual,summary,checkout=false,deposi
   if (done) return <section className="bh-stack" role="status">
     <h2><CheckCircle2 aria-hidden="true"/>{replayed?"Solicitud ya registrada":"Turno registrado"}</h2>
     {replayed && <p>Recuperamos el código original. Si el turno cambió, consultá su estado con el local.</p>}
-    <p>{summary} · {time} h</p><p>Guardá el código de la reserva</p><strong>{done}</strong>
+    <p>{summary} · {time} h</p><p>Guardá el código de la reserva</p><strong translate="no">{done}</strong>
     {!manual && <Link href="/mi-turno" className="bh-button">{deposit?"Ver mis turnos":"Vincular a mis turnos"}</Link>}
     {manual && <button type="button" className="bh-button" onClick={()=>router.refresh()}>Actualizar calendario</button>}
   </section>;
@@ -70,7 +71,7 @@ export function Confirm({selection,slots,at,manual,summary,checkout=false,deposi
       <div className="tb-pair">
         <label>Nombre y apellido<input name="name" autoComplete={manual?"off":"name"} minLength={2} maxLength={100} required/></label>
         <label>DNI<input name="dni" inputMode="numeric" autoComplete="off" placeholder="Sin puntos" pattern="[0-9]{7,8}" maxLength={8} required/></label>
-        <label>Correo electrónico<input type="email" autoComplete={manual?"off":"email"} name="email" maxLength={254} required/></label>
+        <label>Correo electrónico<input type="email" spellCheck={false} autoComplete={manual?"off":"email"} name="email" maxLength={254} required/></label>
         <label>Teléfono<input type="tel" autoComplete={manual?"off":"tel"} name="phone" maxLength={32} required/></label>
       </div>
       <div className="bh-note"><strong>{summary} · {time} h</strong><br/>

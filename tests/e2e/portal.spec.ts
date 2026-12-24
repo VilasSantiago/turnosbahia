@@ -15,7 +15,8 @@ test("portal · respuestas uniformes, rechazo CSRF, privacidad y verificación i
   await page.getByLabel("DNI",{exact:true}).fill(data.dni);
   await page.getByLabel("Correo electrónico",{exact:true}).fill(data.email);
   await page.getByRole("button",{name:"Enviar código"}).click();
-  await expect(page.getByRole("status")).toHaveText(safe.message);
+  await expect(page.getByRole("status").filter({hasText:safe.message})).toHaveText(safe.message);
+  await expect(page.getByLabel("Código de 6 dígitos")).toBeFocused();
   await page.getByLabel("Código de 6 dígitos").fill("123456");
   await page.getByRole("button",{name:"Verificar código"}).click();
   await expect(page.getByText("El código no es válido o venció.")).toBeVisible();

@@ -2,7 +2,7 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import postgres, { type Sql } from "postgres";
-import { getRuntimeEnv } from "@/lib/env";
+import { getRuntimeEnv, isLoopbackHostname } from "@/lib/env";
 import * as schema from "./schema";
 
 export type RuntimeDb = PostgresJsDatabase<typeof schema>;
@@ -19,6 +19,8 @@ export function getRuntimeSql(): Sql {
   if (!runtimeSqlClient) {
     const env = getRuntimeEnv();
     runtimeSqlClient = postgres(env.DATABASE_URL, {
+      // postgres.js interpreta "require" sin comprobar el certificado. Forzar verificación remota.
+      ...(!isLoopbackHostname(new URL(env.DATABASE_URL).hostname) && {ssl: {rejectUnauthorized: true}}),
       prepare: false,
       max: 10,
       idle_timeout: 20,

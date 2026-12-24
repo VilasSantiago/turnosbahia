@@ -5,6 +5,67 @@ Hallazgos nuevos por ID con severidad, evidencia, impacto, corrección y criteri
 En reauditoría citar cada ID, su estado y la evidencia nueva, incluidos efectos secundarios.
 -->
 
+# Auditoría independiente de Fase 7 (Preparación local del piloto) y cierre de `5B-L03` · 23 de diciembre de 2026
+
+Base de comparación `740b821` (entrega completa de Fase 7 implementada por Codex en [STATUS.md — Fase 7](STATUS.md#fase-7--preparación-local-del-piloto): 23 archivos modificados y 10 nuevos sin seguimiento, `0` migraciones nuevas, `0` cambios en `package.json`/`package-lock.json`). Auditor independiente: **Gemini (Antigravity)** aplicando `differential-review`, `insecure-defaults` (barrido completo de 6 categorías con compuerta de refutación en 5 pasos), `web-design-guidelines` (referencia local) y `vercel-react-best-practices`. No se modificó la implementación, el esquema, las pruebas, `.git/` ni se desplegó.
+
+- **Dictamen Fase 7:** **APROBACIÓN CONDICIONADA (`0 CRITICAL`, `0 HIGH`, `2 MEDIUM`, `1 LOW`).** Toda la preparación local, accesibilidad, recuperación de errores, separación de módulos de configuración, utilidades operativas y suites automatizadas —incluidas todas las pruebas bloqueadas en el entorno de Codex— pasaron al 100 % en primera ejecución sin reintentos. Sin embargo, el barrido `insecure-defaults` y la inspección del artefacto standalone confirmaron **dos hallazgos `MEDIUM` de seguridad de transporte** (`F7-M01` y `F7-M02`) que deben resolverse antes de cerrar el hardening de Fase 7 o habilitar el despliegue piloto, conforme a [AGENTS.md §2.5](../AGENTS.md#25-severidad-y-cierre).
+- **Verificación de `5B-L03` (`LOW` anterior):** **RESUELTO.** El recorrido interactivo `F5B_UI=1` sobre `next dev` (`:3156`, `LOCAL_CREDIT_SANDBOX=1`) pasó **2/2 PASS** en escritorio (`48.2 s`) y móvil (`53.2 s`) Chromium con `--workers=1 --retries=0`. `ShowCredit` (`useSyncExternalStore` en `src/components/portal/forms.tsx:89-125`) mantiene el botón desactivado hasta hidratar, evita revelar códigos con el documento oculto y completa el flujo con un único clic y `POST /api/portal` `200`, seguido de ocultación, pegado con espacios, canje y cancelación tardía con confirmación de pérdida.
+
+## Alcance e impacto revisados
+
+- **Configuración, arranque y frontera de pagos:** `src/lib/env.ts`, `src/instrumentation.ts`, `src/modules/credits/local.ts`, `src/modules/credits/security.ts`, `src/modules/payments/config.ts`, `src/modules/payments/provider.ts`, `src/db/index.ts`, `next.config.ts`, `src/proxy.ts` y todos sus consumidores. Separar `local.ts` y `config.ts` elimina `node:crypto` del grafo de instrumentación sin romper consumidores ni exponer código servidor al cliente. `parseRuntimeEnv` rechaza correctamente roles distintos de `turnosbahia_app` (directo o pooler `turnosbahia_app.<ref>`), parámetros `user`/`username`/`role`/`options`, secretos en blanco y secretos repetidos entre funciones.
+- **UI, accesibilidad y páginas de error:** `src/app/error.tsx` (confirmado el prop estable `retry` de Next.js `16.5.2` en `error-boundary.js:43`, sin filtrar `error.message`/`digest`/`stack`), `src/app/not-found.tsx` (HTTP `404` con mensaje accionable en español), `src/app/globals.css`, `src/components/management/bahia.css`, `bahia.tsx`, `src/components/ui/input.tsx`, `src/components/auth/auth-shell.tsx`, `src/components/bookings/confirm.tsx`, `src/components/portal/forms.tsx` y páginas `page.tsx`/`[slug]`/`mi-turno`/`cuenta`/`admin`. Cumplen foco visible, `prefers-reduced-motion`, `touch-action: manipulation`, `tabIndex={-1}` en `#main-content`, `spellCheck={false}` en correos/códigos, `translate="no"` en códigos y contraste `>= 4.5:1` / `>= 3:1` en ambos temas.
+- **Operación y documentación del piloto:** `docs/PILOT.md`, `README.md`, `docs/ROADMAP.md`, `docs/SECURITY.md`, `tests/ops/{local-db,pilot-metrics,restore-local}.mjs` (inspeccionados línea por línea antes de ejecutar: confinados a loopback `54322` + `turnosbahia_migrator`, solo lectura en métricas y tablas `pg_temp ON COMMIT DROP` en restauración). `tests/integration/notification-outbox.test.ts` solo fija prioridades `1` y `2` en 4 filas de prueba para evitar el desplazamiento conocido (`F4-L03`), sin alterar aserciones ni lógica productiva.
+
+## Hallazgos nuevos
+
+### F7-M01 · MEDIUM · El artefacto standalone portable compilado sin `APP_URL=https://...` omite `Strict-Transport-Security` y `upgrade-insecure-requests` en producción
+
+- **Categoría (`insecure-defaults`):** `fail-open-security` (configurable, evaluado en tiempo de build).
+- **Evidencia:** En `next.config.ts:3-4,33-35,61-68`, `isHttpsAppUrl` se evalúa únicamente durante `next build`. Al compilar el artefacto portable sin credenciales productivas (regla vigente de `AGENTS.md`, `docs/PILOT.md` y `.github/workflows/ci.yml`), la inspección directa de `.next/routes-manifest.json` tras `npm run build` confirmó que los encabezados quedan fijados sin `Strict-Transport-Security` ni `upgrade-insecure-requests`. `src/proxy.ts` tampoco inyecta HSTS dinámicamente en runtime cuando el servidor arranca con `APP_URL=https://...`.
+- **Impacto:** Un despliegue standalone compilado en CI y ejecutado con `APP_URL=https://...` omitirá HSTS y `upgrade-insecure-requests` desde la aplicación (degradación silenciosa de seguridad de transporte si el proxy frontal no los impone).
+- **Corrección:** Emitir `Strict-Transport-Security` (y/o reforzar la política en `src/proxy.ts`) dinámicamente en runtime cuando `NODE_ENV === "production"` y `getRuntimeEnv().APP_URL` use `https://`, o bien exigir `APP_URL=https://...` en el build de release con verificación automatizada sobre `.next/routes-manifest.json` y el servidor standalone.
+- **Criterio de aceptación:** Prueba automatizada verificando que el servidor standalone en producción con `APP_URL=https://...` (compilado sin credenciales productivas) responde con `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload`, preservando el funcionamiento local sobre `http://127.0.0.1`.
+
+### F7-M02 · MEDIUM · `DATABASE_URL` no exige TLS (`sslmode`) en hosts no locales, mientras `postgres.js` utiliza `ssl: false` por defecto
+
+- **Categoría (`insecure-defaults`):** `weak-crypto` / `fail-open-security` (configurable).
+- **Evidencia:** En `src/lib/env.ts:4-23`, `postgresUrlSchema` valida esquema, usuario `turnosbahia_app` y ausencia de parámetros de rol, pero no comprueba TLS para hosts fuera de `LOOPBACK_HOSTS` (a diferencia de `createSafeHttpUrlSchema`, que exige `https:` en `APP_URL`, `NEXT_PUBLIC_SUPABASE_URL` y `RESEND_API_BASE_URL`). `src/db/index.ts:21-26` no establece `ssl`, y `node_modules/postgres/src/index.js:450` fija `ssl: false` por defecto si la URL omite `sslmode`.
+- **Impacto:** Al desplegar en un PostgreSQL o pooler alternativo/portable que admita conexiones sin cifrar (o ante una URL remota sin `?sslmode=require` / con `sslmode=disable`), las credenciales de base de datos y las consultas/datos personales viajarían en texto plano.
+- **Corrección:** En `postgresUrlSchema` (`src/lib/env.ts`), exigir para todo host no loopback `sslmode` en `require` | `verify-ca` | `verify-full` (o `ssl` habilitado explícitamente) y rechazar `sslmode=disable` / `allow` / `prefer` o `ssl=false` fuera de loopback.
+- **Criterio de aceptación:** Pruebas unitarias en `tests/unit/pilot.test.ts` (o `env.test.ts`) comprobando que `parseRuntimeEnv` rechaza `DATABASE_URL` no local sin `sslmode` seguro o con `sslmode=disable`, y acepta loopback sin SSL y hosts remotos con `?sslmode=require` o `verify-full`.
+
+### F7-L01 · LOW (opcional / no bloqueante) · Detalles menores en `restore-local.mjs` y simetría de arranque en producción
+
+- **Evidencia:** (1) `tests/ops/restore-local.mjs:38-39` busca el terminador COPY con `body.indexOf("\\.\n")`; ante una fila sintética que contuviera la secuencia escapada `\\.\n`, el primer índice coincidiría con `\` previo y fallaría cerrado en `"fin de COPY"` en lugar de buscar `\n\\.\n`. (2) `src/instrumentation.ts:65` aborta el arranque con código `1` ante `LOCAL_MP_SANDBOX=1` en producción, mientras que `LOCAL_CREDIT_SANDBOX=1` por sí solo permanece fail-closed (`enabled() === false` → 404) sin abortar el inicio; unificar el fail-fast para `LOCAL_CREDIT_SANDBOX=1` en producción mejoraría la detección temprana de mala configuración.
+
+## Resumen del barrido `insecure-defaults` (6 categorías)
+
+- **Alcance y patrones derivados:** `src/`, `next.config.ts`, `tests/ops/`, `supabase/config.toml` y `.github/workflows/`; además de las 6 categorías base se trazaron `parseRuntimeEnv`, `paymentConfig`, `enabled`, `localMigrationUrl`, defaults de `postgres.js` (`ssl`, `PGUSER`, parámetros `connection`), lecturas directas de `process.env` y `error.tsx`/`not-found.tsx`.
+- **Confirmados:** `F7-M01` y `F7-M02`.
+- **Refutados (sin vulnerabilidad):** `src/db/context.ts:45` (`jwtRole ?? "authenticated"`, rol mínimo sin DML privado), `src/app/error.tsx` (sin fugas de traza ni `error.message`), `src/lib/crypto.ts:35` (`aes-256-gcm`), `src/components/portal/forms.tsx:14` y `src/modules/catalog/actions.ts:21` (mensajes de dominio controlados), `EMAIL_TRANSPORT_MODE` (`disabled` por defecto), `TRUSTED_PROXY_MODE` (rechaza `none` en `APP_URL` no local), `RESEND_API_BASE_URL` (restringido a `https://api.resend.com` en producción).
+- **Riesgo residual ya documentado:** `script-src 'self' 'unsafe-inline'` en `next.config.ts:13` para bootstrap RSC de Next.js (sin `dangerouslySetInnerHTML` en `src/` ni `'unsafe-eval'` en producción).
+
+## Validación independiente ejecutada (Gemini)
+
+| Verificación | Resultado |
+| --- | --- |
+| Estática y dependencias | `npm run typecheck`, `npm run lint`, `git diff --check`: **OK**. `npm audit --omit=dev`: **0 vulnerabilidades**. `npm audit`: 4 moderadas solo de desarrollo (`drizzle-kit`/`esbuild`). `0` paquetes nuevos. |
+| Unitarias nativas | `npm run test:unit`: **217/217 PASS** (30/30 archivos, incluidos **4/4 nativos** de `migrator.test.ts` y **6/6** de `pilot.test.ts`). |
+| PostgreSQL 17.12 y migraciones | `npm run db:migrate` ×2: **OK** (22 migraciones `0000`–`0021`, idempotente, sin deriva de esquema). |
+| Integración local | `test:integration:app` (**71/71**, 12 archivos) + `test:provider:guarantees` (**3/3**) + `test:recovery` (**4/4**) = **78/78 PASS** en la primera ejecución (incluido `notification-outbox.test.ts`). |
+| Build standalone y fail-fast | `rm -rf .next` + `npm run build` sin credenciales + copia de `.next/static`: **OK**. `.next/standalone/server.js` en producción abortó con código `1` ante `LOCAL_MP_SANDBOX=1` y ante `DATABASE_URL` con rol `postgres` (sin filtrar contraseña). |
+| Playwright E2E completo | `npm run test:e2e -- --workers=1 --retries=0`: **28/28 PASS** (`1.9 min`) en `desktop-chromium` y `mobile-chromium` (incluye `tests/e2e/pilot.spec.ts`: portal `no-store`, CSP sin `unsafe-eval`, 404 en las 4 rutas de pago, teclado/skip-link, etiquetas, light/dark, `prefers-reduced-motion`, 0 px de desborde en 360/390/430/1280 px). |
+| `5B-L03` (`F5B_UI=1`) y `404` | Sobre `next dev` (`:3156`, `LOCAL_CREDIT_SANDBOX=1`): `GET /ruta-inexistente-f7-audit` devolvió **HTTP 404** (`No encontramos esta página`); `F5B_UI=1 ... admin-mfa.spec.ts -g "flujo completo" --workers=1 --retries=0` pasó **2/2 PASS** (`48.2 s` escritorio, `53.2 s` móvil). |
+| Utilidades operativas (`tests/ops/`) | `pilot-metrics.mjs` devolvió agregados globales sin PII/IDs (`attention: true`, código `2`); `restore-local.mjs` devolvió `match: true` (`11.467` reservas, `570` fichas, `27` adicionales, `removedInCopy: 50`, código `0`). Ambos rechazaron el rol web `turnosbahia_app` con código `1`. |
+
+## Limitaciones y compuertas externas pendientes antes del piloto real
+
+No ejecutado ni habilitado en esta auditoría local (y obligatorio antes de exponer datos o usuarios reales según [docs/PILOT.md](PILOT.md)): revisión jurídica y política de privacidad/retención (`H-11`, `ADR-023`/`ADR-024`), validación en Supabase Cloud (`ADR-014`, rol efectivo `turnosbahia_app` y pooler), pruebas reales de SMTP de Auth, Resend y programador externo, ensayo de restauración completa en destino aislado, definición de guardia/alertas, aceptación o mitigación de `R-01` (GoTrue), validación de tecnologías de asistencia reales y plan de alojamiento comercial.
+
+---
+
 # Re-auditoría focalizada de Fase 6 (y `5B-L03`) · 23 de diciembre de 2026
 
 Base de comparación `bbc50de` (remediación de Codex en [STATUS.md — Correcciones de la auditoría conjunta](STATUS.md#correcciones-de-la-auditoría-conjunta), migración aditiva `0021_payment_review_guards.sql` conservando `0018`–`0020`, `0` dependencias nuevas). **Dictamen de cierre: APROBACIÓN TÉCNICA FAVORABLE PARA EL CIERRE LOCAL DE LA FASE 6 (Y RATIFICACIÓN DE FASE 5B), SUJETO A APROBACIÓN HUMANA.** Cero hallazgos `CRITICAL`, `HIGH` o `MEDIUM` abiertos (`F6-H01`, `F6-M01`–`F6-M03` y `F6-L01`–`F6-L03` resueltos; permanece únicamente la observación opcional `LOW` `5B-L03`). Se completaron las validaciones nativas y de Chromium bloqueadas en el entorno de Codex. No se modificó la implementación ni `.git/`.

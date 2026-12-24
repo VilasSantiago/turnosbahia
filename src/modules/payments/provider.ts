@@ -2,26 +2,12 @@ import "server-only";
 import {createHash,randomBytes} from "node:crypto";
 import {z} from "zod";
 import {computeHmacSha256,verifyHmacSha256} from "@/lib/crypto";
-import {enabled} from "@/modules/credits/security";
+import type {Config} from "./config";
+export {paymentConfig,type Config} from "./config";
 
-export type Config={clientId:string;secret:string;webhookSecret:string;redirectUri:string};
 const id=z.union([z.int().positive().transform(String),z.string().regex(/^[1-9]\d{0,18}$/)]);
 const value=z.string().min(1).max(4096);
 const hash=(s:string)=>createHash("sha256").update(s).digest("hex");
-
-export function paymentConfig():Config|null{
-  if(!enabled()||process.env.LOCAL_MP_SANDBOX!=="1")return null;
-  const parsed=z.object({clientId:z.string().regex(/^\d+$/),secret:value.min(16),webhookSecret:value.min(32),
-    redirectUri:z.url({protocol:/^https$/})}).safeParse({
-    clientId:process.env.MP_CLIENT_ID,secret:process.env.MP_CLIENT_SECRET,webhookSecret:process.env.MP_WEBHOOK_SECRET,
-    redirectUri:process.env.MP_REDIRECT_URI,
-  });
-  if(!parsed.success)throw new Error("Configuración incompleta de pruebas de pagos");
-  const url=new URL(parsed.data.redirectUri);
-  if(url.pathname!=="/api/mp/callback"||url.search||url.hash||url.username||url.password||
-    url.origin!==new URL(process.env.APP_URL!).origin)throw new Error("Retorno OAuth no permitido");
-  return parsed.data;
-}
 
 export function signState(shop:string,session:string,key:string,now=Date.now()){
   const data=[shop,randomBytes(32).toString("hex"),now].join(".");

@@ -66,6 +66,24 @@ async function waitForHttp(url: string, timeoutMs = 10_000): Promise<Response> {
 }
 
 test.describe("Comportamiento degradado y arranque fail-fast sobre standalone", () => {
+  test("el mismo standalone aplica HTTPS según APP_URL al arrancar",async()=>{
+    for(const https of [true,false]){
+      const port=https?3191:3192;
+      const child=spawn(process.execPath,[SERVER_JS],{cwd:STANDALONE_DIR,
+        env:buildRuntimeTestEnv(port,https?{APP_URL:"https://turnos.example.test",TRUSTED_PROXY_MODE:"vercel"}:{}),
+        stdio:"ignore"});
+      try{
+        for(const route of ["/api/health","/login"]){
+          const r=await waitForHttp(`http://127.0.0.1:${port}${route}`);
+          expect(r.status).toBe(route==="/login"?200:503);
+          expect(r.headers.get("strict-transport-security")).toBe(https?"max-age=63072000; includeSubDomains; preload":null);
+          const policy=r.headers.get("content-security-policy");
+          expect(policy).toContain("frame-ancestors 'none'");
+          expect(policy!.includes("upgrade-insecure-requests")).toBe(https);
+        }
+      }finally{child.kill("SIGTERM");}
+    }
+  });
   test("GET /api/health con PostgreSQL deliberadamente indisponible exige HTTP 503 y degraded (MEDIUM-02)", async () => {
     const port = 3181;
     const child = spawn(process.execPath, [SERVER_JS], {

@@ -11,10 +11,10 @@ export const metadata: Metadata = {
   title: "Crear cuenta — Turnos Bahía",
 };
 
-export default async function RegisterPage() {
+export default async function RegisterPage({searchParams}:{searchParams:Promise<{negocio?:string}>}) {
   const user = await getServerSessionUser();
   if (user) {
-    redirect("/cuenta");
+    redirect((await searchParams).negocio==="1"?"/cuenta/establecimientos/nuevo":"/cuenta");
   }
 
   return (

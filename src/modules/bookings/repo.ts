@@ -44,6 +44,13 @@ export async function agendaDay(db:Executor,slug:string,professional:string,date
     ${slug},${professional}::uuid,${date}::date) as day`);
   return row?.day ?? null;
 }
+// Una sola consulta, acotada al mes visible y sin enviar bloqueos al cliente.
+export async function agendaMonth(db:Executor,slug:string,professional:string,start:string,end:string){
+  return db.execute<{date:string;day:Day|null}>(sql`
+    select to_char(${start}::date+i,'YYYY-MM-DD') as date,
+      private.agenda_day(${slug},${professional}::uuid,${start}::date+i) as day
+    from generate_series(0,least(30,${end}::date-${start}::date)) as dates(i)`);
+}
 export async function availability(db:RuntimeDb,input:unknown) {
   const request=availabilityInput.parse(input);
   return db.transaction(async tx=>{

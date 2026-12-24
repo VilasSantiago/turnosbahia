@@ -2,6 +2,8 @@
 
 Plataforma web comercial **SaaS B2B2C + Marketplace local** para la gestión y reserva online de turnos de servicios, con lanzamiento inicial en **Bahía Blanca, Argentina** y arquitectura geográficamente agnóstica preparada para expansión.
 
+> **Cierre local de Fase 7 autorizado.** Revisión de correcciones pendiente. Ver [directorio y calendario](docs/STATUS.md#directorio-y-calendario-públicos). Fases 5B y 6 cerradas con datos simulados. Para pruebas de rendimiento, restauración de la agenda, métricas y condiciones de lanzamiento, ver [guía del piloto](docs/PILOT.md). No se habilitaron pagos ni servicios externos.
+
 > **MVP 1A cerrado el 23/12/2026.** Incluye directorio, agenda profesional, reservas web y manuales y gestión de turnos sin seña en `/mi-turno`. El envío externo de correos y el programador externo siguen pendientes. Ver [estado del proyecto](docs/STATUS.md).
 
 ---

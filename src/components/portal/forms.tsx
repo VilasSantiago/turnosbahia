@@ -1,6 +1,6 @@
 "use client";
 
-import {useEffect,useRef,useState,type FormEvent} from "react";
+import {useEffect,useRef,useState,useSyncExternalStore,type FormEvent} from "react";
 import {KeyRound,MailCheck} from "lucide-react";
 
 async function submit(data:object){
@@ -22,6 +22,14 @@ export function Access({mode="access"}:{mode?:"access"|"link"|"change"}){
   const details=useRef<HTMLFormElement>(null);
   const codes=useRef<HTMLFormElement>(null);
 
+  const target=useRef<"code"|"dni"|null>(null);
+  useEffect(()=>{
+    if(busy || !target.current)return;
+    const form=target.current==="code"?codes.current:details.current;
+    form?.querySelector<HTMLInputElement>(`input[name="${target.current}"]`)?.focus();
+    target.current=null;
+  },[busy,message]);
+
   async function run(verify:boolean) {
     if(busy)return;
     const form=verify?codes.current:details.current;
@@ -38,8 +46,12 @@ export function Access({mode="access"}:{mode?:"access"|"link"|"change"}){
       }
       const text=await submit({action:"request",...data,reference:data.reference||undefined});
       codes.current?.reset();
+      target.current="code";
       setMessage(change?"Si los datos coinciden, recibirás un código en cada correo. Vencen en 10 minutos.":text);
-    }catch(e){setError(explain(e));}
+    }catch(e){
+      if(verify)target.current="code";
+      setError(explain(e));
+    }
     setBusy(false);
   }
 
@@ -49,11 +61,11 @@ export function Access({mode="access"}:{mode?:"access"|"link"|"change"}){
       <fieldset className="bh-stack" disabled={busy}>
         <label>DNI<input required type="text" inputMode="numeric" name="dni" pattern="[0-9]{7,8}|[0-9]{1,2}[.][0-9]{3}[.][0-9]{3}"
           placeholder="7 u 8 dígitos" maxLength={10} autoComplete="off"/></label>
-        <label>{change?"Correo actual":"Correo electrónico"}<input required type="email" autoComplete="email"
+        <label>{change?"Correo actual":"Correo electrónico"}<input required type="email" autoComplete="email" spellCheck={false}
           maxLength={254} name="email" placeholder="nombre@ejemplo.com"/></label>
-        {change?<label>Correo nuevo<input type="email" name="newEmail" required maxLength={254}/></label>:
+        {change?<label>Correo nuevo<input type="email" autoComplete="email" spellCheck={false} name="newEmail" required maxLength={254}/></label>:
         <label>Código de reserva {mode==="access" && <small>Solo para vincular un turno nuevo</small>}
-          <input type="text" name="reference" required={mode==="link"} autoComplete="off" maxLength={36}
+          <input type="text" name="reference" spellCheck={false} required={mode==="link"} autoComplete="off" maxLength={36}
             placeholder="Copiá el código del comprobante"/></label>}
         <button className="bh-button" type="submit"><KeyRound size={18} aria-hidden="true"/>
           {change?"Enviar ambos códigos":"Enviar código"}</button>
@@ -69,7 +81,7 @@ export function Access({mode="access"}:{mode?:"access"|"link"|"change"}){
         <button className="bh-button" type="submit">Verificar código</button>
         <div className="bh-between">
           <button type="button" className="bh-back" onClick={()=>void run(false)}>Reenviar</button>
-          <button type="button" className="bh-back" onClick={()=>{setMessage("");setError("");}}>Revisar datos</button>
+          <button type="button" className="bh-back" onClick={()=>{target.current="dni";setMessage("");setError("");}}>Revisar datos</button>
         </div>
       </fieldset>
     </form>}
@@ -77,7 +89,13 @@ export function Access({mode="access"}:{mode?:"access"|"link"|"change"}){
   </div>;
 }
 
+// La primera respuesta HTML todavía no tiene manejadores de React.
+const subscribeHydration=()=>()=>{};
+const clientReady=()=>true;
+const serverReady=()=>false;
+
 export function ShowCredit({credit}:{credit:string}){
+  const ready=useSyncExternalStore(subscribeHydration,clientReady,serverReady);
   const [code,setCode]=useState("");
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
@@ -96,13 +114,16 @@ export function ShowCredit({credit}:{credit:string}){
   async function toggle(){
     if(code){setCode("");return;}
     setBusy(true);setError("");
-    try{setCode(await submit({action:"reveal",credit}));}
+    try{
+      const value=await submit({action:"reveal",credit});
+      if(document.visibilityState==="visible")setCode(value);
+    }
     catch(e){setError(explain(e));}
     finally{setBusy(false);}
   }
   return <>
     <output aria-live="polite">{code && <><strong translate="no">{code}</strong> · Se ocultará en 30 segundos.</>}</output>
-    <button className="bh-button bh-secondary" type="button" disabled={busy} onClick={toggle}>
+    <button className="bh-button bh-secondary" type="button" disabled={!ready || busy} aria-busy={busy} onClick={toggle}>
       {code?"Ocultar código":"Ver código"}
     </button>
     {error && <p role="alert" className="bh-error">{error}</p>}

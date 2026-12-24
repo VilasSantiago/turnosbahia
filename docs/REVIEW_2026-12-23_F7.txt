@@ -1,0 +1,66 @@
+TURNOS BAHÍA — SÍNTESIS DE AUDITORÍA INDEPENDIENTE (FASE 7 + 5B-L03)
+Fecha: 2026-12-23
+Auditor independiente: Gemini (Antigravity)
+Implementador: Codex (GPT)
+Base de comparación: 740b821 (23 modificados, 10 nuevos; 0 migraciones nuevas; 0 dependencias nuevas)
+Dictamen: APROBACIÓN CONDICIONADA (0 CRITICAL, 0 HIGH, 2 MEDIUM, 1 LOW)
+Estado 5B-L03: RESUELTO Y VERIFICADO (2/2 PASS en escritorio y móvil Chromium)
+
+========================================================================
+1. RESULTADO DE PRUEBAS EJECUTADAS (100% VERDE EN ENTORNO LOCAL)
+========================================================================
+- Estática:
+  * npm run typecheck: OK (exit 0)
+  * npm run lint: OK (exit 0)
+  * git diff --check: OK (exit 0)
+  * npm audit --omit=dev: 0 vulnerabilidades
+  * npm audit (completo): 4 moderadas solo de desarrollo (drizzle-kit/esbuild)
+- Unitarias nativas (npm run test:unit):
+  * 217/217 PASS (30/30 archivos), incluidos 4/4 nativos de migrator.test.ts y 6/6 de pilot.test.ts
+- Base de datos local (PostgreSQL 17.12):
+  * npm run db:migrate x2: OK, idempotente (22 migraciones 0000-0021)
+- Integración local:
+  * test:integration:app: 71/71 PASS (12/12 archivos, incluye notification-outbox.test.ts sin intermitencia)
+  * test:provider:guarantees: 3/3 PASS
+  * test:recovery: 4/4 PASS
+  * Total integración: 78/78 PASS en primera corrida
+- Build standalone y fail-fast en producción:
+  * rm -rf .next + npm run build sin credenciales + copia .next/static: OK
+  * server.js con NODE_ENV=production LOCAL_MP_SANDBOX=1: abortó con exit 1 (OK)
+  * server.js con NODE_ENV=production DATABASE_URL=postgresql://postgres:bad@...: abortó con exit 1 sin filtrar contraseña (OK)
+- Playwright E2E completo (--workers=1 --retries=0):
+  * 28/28 PASS (1.9m) en desktop-chromium y mobile-chromium
+  * Incluye tests/e2e/pilot.spec.ts (portal no-store, CSP sin unsafe-eval, 404 en 4 rutas de pago, teclado/skip-link, etiquetas accesibles, light/dark, reduced-motion, 0px desborde en 360/390/430/1280px)
+- Verificación interactiva 5B-L03 (F5B_UI=1) + 404:
+  * GET /ruta-inexistente-f7-audit -> HTTP 404 ("No encontramos esta página")
+  * F5B_UI=1 PLAYWRIGHT_BASE_URL=http://127.0.0.1:3156 npm run test:e2e -- admin-mfa.spec.ts -g "flujo completo" --workers=1 --retries=0 -> 2/2 PASS (48.2s desktop, 53.2s mobile)
+- Utilidades operativas (tests/ops/):
+  * pilot-metrics.mjs (migrador): agregados globales sin PII/IDs, attention=true, exit 2 (esperado en BD sintética)
+  * restore-local.mjs (migrador): match=true, 11.467 reservas, 570 fichas, 27 adicionales, removedInCopy=50, exit 0
+  * Ambos comandos con rol web (turnosbahia_app): rechazados con exit 1 (OK)
+
+========================================================================
+2. HALLAZGOS DETECTADOS (REQUIEREN DECISIÓN / REMEDIACIÓN ANTES DE CIERRE)
+========================================================================
+[F7-M01] MEDIUM — HSTS y upgrade-insecure-requests omitidos en build standalone portable
+- Evidencia: next.config.ts evalúa isHttpsAppUrl en tiempo de build; al compilar sin credenciales productivas, .next/routes-manifest.json omite Strict-Transport-Security y upgrade-insecure-requests, y src/proxy.ts no los agrega en runtime.
+- Corrección sugerida: Emitir HSTS dinámicamente en runtime (src/proxy.ts cuando NODE_ENV=production y APP_URL sea https://) o exigir y validar APP_URL=https:// en el build de release con prueba automatizada.
+
+[F7-M02] MEDIUM — DATABASE_URL no exige TLS (sslmode) en hosts no locales
+- Evidencia: src/lib/env.ts (postgresUrlSchema) no exige sslmode en hosts fuera de loopback y postgres.js usa ssl: false por defecto (node_modules/postgres/src/index.js:450).
+- Corrección sugerida: Exigir sslmode in {require, verify-ca, verify-full} (y rechazar disable/allow/prefer o ssl=false) para DATABASE_URL con hostname no loopback, con pruebas unitarias.
+
+[F7-L01] LOW (opcional / no bloqueante)
+- tests/ops/restore-local.mjs:38-39: usar búsqueda de terminador COPY sobre "\n\\.\n" para no fallar ante filas sintéticas con "\\.\n".
+- src/instrumentation.ts:65: evaluar abortar fail-fast también ante LOCAL_CREDIT_SANDBOX=1 en producción (hoy queda fail-closed -> 404).
+
+========================================================================
+3. PRÓXIMOS PASOS INDICADOS
+========================================================================
+1. Autorizar a Codex la corrección puntual de F7-M01 y F7-M02 (y opcionalmente F7-L01), con sus pruebas unitarias/standalone correspondientes.
+2. Ejecutar reauditoría focalizada de F7-M01 y F7-M02 y, tras dictamen favorable, aprobar cierre local y commit de Fase 7.
+3. Antes de abrir el piloto a usuarios o datos reales (compuertas externas no resueltas en local):
+   - Revisión jurídica y política de privacidad/retención (H-11, ADR-023/ADR-024).
+   - Validación en Supabase Cloud (ADR-014, rol efectivo turnosbahia_app, pooler, HTTPS y proxy).
+   - Pruebas reales de SMTP de Auth, Resend, programador externo, restauración completa en destino aislado y alertas/guardia operativa.
+   - Decisión formal sobre R-01 (GoTrue) y plan de hosting comercial (Hobby no apto para uso comercial).
