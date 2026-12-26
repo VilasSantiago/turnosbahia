@@ -126,6 +126,9 @@ const runtimeEnvSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]),
   APP_URL: createSafeHttpUrlSchema("APP_URL"),
   DATABASE_URL: postgresUrlSchema,
+  DATABASE_CA_BASE64: z.base64().max(16384).transform(value => Buffer.from(value, "base64").toString("utf8").trim())
+    .refine(pem => /^-----BEGIN CERTIFICATE-----[a-zA-Z0-9+/=\r\n]+-----END CERTIFICATE-----$/.test(pem),
+      "DATABASE_CA_BASE64 requiere un certificado raíz PEM en base64").optional(),
   NEXT_PUBLIC_SUPABASE_URL: createSafeHttpUrlSchema("NEXT_PUBLIC_SUPABASE_URL"),
   SUPABASE_PUBLIC_KEY: z
     .string()
@@ -305,6 +308,7 @@ export function parseRuntimeEnv(
     NODE_ENV: rawEnv.NODE_ENV,
     APP_URL: rawEnv.APP_URL,
     DATABASE_URL: rawEnv.DATABASE_URL,
+    DATABASE_CA_BASE64: rawEnv.DATABASE_CA_BASE64?.trim() || undefined,
     NEXT_PUBLIC_SUPABASE_URL: rawEnv.NEXT_PUBLIC_SUPABASE_URL,
     SUPABASE_PUBLIC_KEY: supabasePublicKey,
     TRUSTED_PROXY_MODE: inferredProxyMode,

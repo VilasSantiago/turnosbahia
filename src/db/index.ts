@@ -20,7 +20,9 @@ export function getRuntimeSql(): Sql {
     const env = getRuntimeEnv();
     runtimeSqlClient = postgres(env.DATABASE_URL, {
       // postgres.js interpreta "require" sin comprobar el certificado. Forzar verificación remota.
-      ...(!isLoopbackHostname(new URL(env.DATABASE_URL).hostname) && {ssl: {rejectUnauthorized: true}}),
+      ...(!isLoopbackHostname(new URL(env.DATABASE_URL).hostname) && {
+        ssl: {rejectUnauthorized: true, ...(env.DATABASE_CA_BASE64 && {ca: env.DATABASE_CA_BASE64})},
+      }),
       prepare: false,
       // El pooler transaccional compartido no admite pipelining.
       ...(process.env.VERCEL === "1" ? {max: 3, max_pipeline: 1} : {max: 10}),

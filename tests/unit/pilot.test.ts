@@ -1,3 +1,4 @@
+import {rootCertificates} from "node:tls";
 import {readFileSync} from "node:fs";
 import {createElement} from "react";
 import {renderToStaticMarkup} from "react-dom/server";
@@ -19,6 +20,13 @@ describe("Fase 7 · seguridad y accesibilidad del piloto",()=>{
     for(const query of ["","sslmode=disable","sslmode=allow","sslmode=prefer","ssl=false",
       "sslmode=verify-full&ssl=false","sslmode=require&sslmode=disable"])
       expect(()=>validate("db.example.test/postgres?"+query)).toThrow(/DATABASE_URL/);
+  });
+  it("acepta la CA del pooler en base64 y rechaza archivos ajenos o claves privadas",()=>{
+    const pem=rootCertificates[0]!;
+    const parse=(value:string)=>parseRuntimeEnv({...base,DATABASE_CA_BASE64:Buffer.from(value).toString("base64")});
+    expect(parse(pem).DATABASE_CA_BASE64).toBe(pem.trim());
+    expect(()=>parse("invalid")).toThrow(/DATABASE_CA_BASE64/);
+    expect(()=>parse(pem+"\n-----BEGIN PRIVATE KEY-----")).toThrow(/DATABASE_CA_BASE64/);
   });
   it("acepta conexiones directas y de pool del rol web",()=>{
     for(const user of ["turnosbahia_app","turnosbahia_app.proyectoprueba"]){
