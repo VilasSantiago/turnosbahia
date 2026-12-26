@@ -51,7 +51,13 @@ describe("Fase 2.5 · administración y P2", () => {
     notice = { recipientEmail: "admin@example.test", ownerDisplayName: "Titular Prueba",
       encryption: { keyHex: runtimeEnv.ENCRYPTION_KEY, keyVersion: runtimeEnv.ENCRYPTION_KEY_VERSION } };
   });
-  afterAll(async () => { await Promise.all([app?.end(), migrator?.end()]); });
+  afterAll(async () => {
+    try {
+      if (owner) await migrator`update public.establishments e set moderation_status='suspended'
+        from public.establishment_members m where e.id=m.establishment_id and m.role='owner'
+          and m.user_id=${owner.userId} and e.moderation_status='approved'`;
+    } finally { await Promise.all([app?.end(), migrator?.end()]); }
+  });
 
   const input = () => ({ name: "Estudio Sur", slug: randomUUID(), initialProfessionalName: "Sol", categoryId });
   async function row(slug: string) {
@@ -182,7 +188,8 @@ describe("Fase 2.5 · administración y P2", () => {
     expect((await row(shop.slug)).plan).toBe("free");
   });
 
-  it.each(["free","pro"] as const)("F3-M01 · al reducir a %s desactiva las señas y permite editar precios",async target=>{
+  it.each([["unlimited","free"],["unlimited","pro"],["pro","free"]] as const)(
+    "F3-M01 · de %s a %s conserva señas solo si el destino las admite",async (origin,target)=>{
     const shop=await createEstablishmentWithOwner(db,{actor:owner,input:input()});
     const establishmentId=String(shop.establishmentId);
     const scope={establishmentId,professionalId:String(shop.professionalId)};
@@ -195,17 +202,27 @@ describe("Fase 2.5 · administración y P2", () => {
     });
     await moderateShop("pending_review","approved");
     try {
-      await plan("free","unlimited");
+      await plan("free",origin);
       const {id}=await mutateCatalog(db,owner,{...scope,op:"service",name:"Servicio con seña",
         duration:"30",buffer:"0",price:"10000",pricing:"fixed",active:"true",depositType:"fixed",deposit:"5000",consent:"yes"});
       const view=()=>loadWorkspace(db,owner,shop.establishmentPublicId);
-      await plan("unlimited",target,(new Date().getUTCFullYear()+1)+"-05-01T12:00");
+      await plan(origin,target,(new Date().getUTCFullYear()+1)+"-05-01T12:00");
       expect((await view()).services[0]!.depositEnabled).toBe(true);
       await migrator`update public.establishment_subscriptions set current_period_start=now()-interval '30 days',
         current_period_end=now()-interval '1 minute' where establishment_id=${establishmentId}`;
       expect(await applyReduction(db,admin,{establishmentId,requestId:(await current()).requestId})).toBe(1);
       const reduced=await view();
       const disabled={depositEnabled:false,depositType:null,deposit:null};
+      expect(reduced.canDeposit).toBe(target==="pro");
+      if (target==="pro") {
+        expect(reduced.services[0]).toMatchObject({depositEnabled:true,depositType:"fixed",deposit:"5000.00"});
+        await expect(mutateCatalog(db,owner,{...scope,op:"assignment",serviceId:String(id),
+          version:reduced.assignments[0]!.version,active:"true",price:"4000"})).rejects.toThrow();
+        await mutateCatalog(db,owner,{...scope,op:"assignment",serviceId:String(id),
+          version:reduced.assignments[0]!.version,active:"true",price:"6000"});
+        expect((await view()).assignments[0]!.price).toBe("6000.00");
+        return;
+      }
       expect(reduced.services[0]).toMatchObject(disabled);
       await mutateCatalog(db,owner,{...scope,op:"assignment",serviceId:String(id),version:reduced.assignments[0]!.version,
         active:"true",price:"4000"});

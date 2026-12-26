@@ -16,7 +16,7 @@ Este documento establece el modelo de amenazas, control de acceso (RBAC), protec
 | **Falsificación o replay de webhooks de Mercado Pago** | Atacante envía POST falso a `/api/webhooks/mercadopago` para confirmar turnos sin pagar. | **Crítico** (turnos gratis + fraude). | Validación `x-signature` HMAC-SHA256 con `crypto.timingSafeEqual` + ventana `ts` ≤ 5 min + consulta server-to-server obligatoria a `GET /v1/payments/{id}` + `webhook_events` idempotente. |
 | **Compromiso de tokens OAuth de profesionales** | Acceso indebido a la BD o logs expone `access_token`/`refresh_token` de Mercado Pago. | **Crítico** (toma de cuentas MP de clientes B2B). | Cifrado en aplicación **AES-256-GCM** con `iv` único y `key_version` + redacción obligatoria en logs + `mp_accounts` bloqueada por RLS a roles cliente. |
 | **Configuración *fail-open* / secretos de fallback** | Variable de entorno omitida en deploy hace caer la app en un secreto por defecto o desactiva auth. | **Crítico**. | Validación `src/lib/env.ts` *fail-fast* con Zod al arranque + auditoría `insecure-defaults` en cada vertical. |
-| **Fraude de locales falsos cobrando señas** | Cuenta fraudulenta se registra para cobrar señas en Bahía Blanca sin existir. | **Alto** (daño reputacional). | Moderación previa obligatoria (`moderation_status = 'pending_review'`), notificación al Admin por Resend y habilitación de señas restringida a locales aprobados en Plan Ilimitado. |
+| **Fraude de locales falsos cobrando señas** | Cuenta fraudulenta se registra para cobrar señas en Bahía Blanca sin existir. | **Alto** (daño reputacional). | Moderación previa obligatoria (`moderation_status = 'pending_review'`), notificación al Admin por Resend y habilitación de señas restringida a locales aprobados con plan Pro o Ilimitado activo. |
 
 ---
 
@@ -32,7 +32,7 @@ Política **deny-by-default** ejecutada por `authorize(actor, action, resource)`
 | Ver historial, cancelar/reprogramar y ver/canjear créditos | No | Solo reservas y créditos vinculados a su identidad verificada | No | No | Soporte auditado con datos mínimos, sin códigos completos |
 | Gestionar propia agenda, bloqueos y turnos manuales | No | No | **Solo propio `professional_id`** | **Todo su `establishment_id`** | No |
 | CRUD general de servicios, horarios, profesionales y clientes del local | No | No | No | **Solo su `establishment_id`** | No |
-| Vincular OAuth Mercado Pago y aceptar política de señas | No | No | No | **Solo su `establishment_id` (Plan Ilimitado)** | No *(ni ve tokens)* |
+| Vincular OAuth Mercado Pago y aceptar política de señas | No | No | No | **Solo su `establishment_id` (aprobado, Pro o Ilimitado activo)** | No *(ni ve tokens)* |
 | Aprobar/suspender locales, categorías y asignar planes | No | No | No | No | **Sí *(auditado)*** |
 
 El dueño y el staff pueden cancelar turnos como profesionales dentro de su ámbito. El staff solo gestiona bloques, excepciones, horarios y estados de su agenda. El CRUD general de horarios y la cartera completa corresponden al dueño. Negar el acceso si falta asignación activa o hay discrepancias. Para solicitudes privadas ajenas devolver una respuesta indistinguible de recurso inexistente.

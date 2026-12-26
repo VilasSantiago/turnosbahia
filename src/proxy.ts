@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { pilotGate } from "@/lib/pilot";
 import { getRuntimeEnv } from "@/lib/env";
 import { applyAuthNoCacheHeaders } from "@/modules/identity/cache-headers";
 import {
@@ -138,9 +139,15 @@ function buildContentSecurityPolicy(isProduction: boolean, isHttpsAppUrl: boolea
 // APP_URL se resuelve al iniciar el artefacto portable, independientemente del build.
 export async function proxy(request: NextRequest) {
   const path = request.nextUrl.pathname;
+  const denied = pilotGate(path, request.headers.get("authorization"));
+  if (denied) return denied;
   const bypass = path === "/api/health" || path.startsWith("/_next/") ||
     /\.(?:svg|png|jpg|jpeg|gif|webp|ico)$/i.test(path);
   const response = bypass ? NextResponse.next() : await sessionResponse(request);
+  if (process.env.PILOT_PASSWORD) {
+    response.headers.set("X-Robots-Tag", "noindex, nofollow");
+    response.headers.set("Cache-Control", "private, no-store");
+  }
   const production = process.env.NODE_ENV === "production";
   const https = production && new URL(getRuntimeEnv().APP_URL).protocol === "https:";
   response.headers.set("Content-Security-Policy", buildContentSecurityPolicy(production, https));

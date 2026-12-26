@@ -1,5 +1,4 @@
 import {
-  CalendarCheck2,
   LogOut,
   ShieldAlert,
   ShieldCheck,
@@ -7,6 +6,7 @@ import {
 } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { BrandMark } from "@/components/brand/logo";
 import {
   ChangePasswordForm,
   ProfileForm,
@@ -50,10 +50,7 @@ export default async function AccountPage({
             className="inline-flex items-center gap-2 text-base font-semibold tracking-tight text-foreground focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             translate="no"
           >
-            <CalendarCheck2
-              className="h-5 w-5 text-primary"
-              aria-hidden="true"
-            />
+            <BrandMark className="h-7 w-7 shrink-0 text-primary" />
             <span>Turnos&nbsp;Bahía</span>
           </Link>
 

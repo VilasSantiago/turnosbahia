@@ -1,11 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TEST_UNIT_ENV } from "../setup/unit-env";
 import { POST } from "@/app/api/internal/cron/plan-reductions/route";
 import { registerShop, decide, saveCategory, changePlan, finishReduction } from "@/modules/establishments/actions";
 
 const mocks = vi.hoisted(() => ({
   auth: vi.fn(), admin: vi.fn(), env: vi.fn(), create: vi.fn(), limit: vi.fn(),
-  apply: vi.fn(), mutation: vi.fn(), dispatch: vi.fn(),
+  apply: vi.fn(), mutation: vi.fn(), dispatch: vi.fn(), headers: vi.fn(),
 }));
 vi.mock("@/db", () => ({ getRuntimeDb: () => ({}) }));
 vi.mock("@/lib/env", async importOriginal => ({ ...await importOriginal<typeof import("@/lib/env")>(), getRuntimeEnv: mocks.env }));
@@ -20,6 +20,8 @@ vi.mock("@/modules/establishments/management.repo", () => ({
 }));
 vi.mock("@/modules/notifications/dispatcher", () => ({ dispatchOutboxNotificationBestEffort: mocks.dispatch }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("next/headers", () => ({ headers: mocks.headers }));
+afterEach(() => { vi.unstubAllEnvs(); });
 vi.mock("next/navigation", () => ({ redirect: (path: string) => { throw new Error("redirect " + path); } }));
 
 const owner = { userId: crypto.randomUUID(), fullName: "Ana Díaz", platformRole: "user", emailConfirmedAt: "2026-01-01" };
@@ -42,6 +44,24 @@ beforeEach(() => {
 });
 
 describe("Fase 2.5 · acciones de servidor", () => {
+  it("solo omite el aviso para una solicitud autenticada del piloto sin transporte", async () => {
+    const password = "a1".repeat(32);
+    vi.stubEnv("PILOT_PASSWORD", password);
+    mocks.env.mockReturnValue({...env, APP_URL: "https://piloto.test", ADMIN_NOTIFICATION_EMAIL: undefined});
+    mocks.headers.mockResolvedValueOnce(new Headers()).mockResolvedValue(new Headers({
+      authorization: "Basic " + Buffer.from("piloto:" + password).toString("base64"),
+    }));
+    expect((await registerShop({}, registration())).error).toBeTruthy();
+    expect(mocks.create).not.toHaveBeenCalled();
+    await expect(registerShop({}, registration())).rejects.toThrow("redirect /cuenta/establecimientos");
+    const data = mocks.create.mock.calls[0]?.[1];
+    expect(data.notice).toBeUndefined();
+    expect(data.input).not.toHaveProperty("moderationStatus");
+    expect(mocks.dispatch).not.toHaveBeenCalled();
+    mocks.env.mockReturnValue({...env, APP_URL: "https://piloto.test", EMAIL_TRANSPORT_MODE: "resend", ADMIN_NOTIFICATION_EMAIL: undefined});
+    expect((await registerShop({}, registration())).error).toBeTruthy();
+    expect(mocks.create).toHaveBeenCalledTimes(1);
+  });
   it("deriva titular, destinatario y localidad del servidor y no envía en modo local deshabilitado", async () => {
     await expect(registerShop({}, registration())).rejects.toThrow("redirect /cuenta/establecimientos");
     const data = mocks.create.mock.calls[0]?.[1];

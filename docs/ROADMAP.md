@@ -81,7 +81,7 @@ Plan de ejecución incremental por verticales verificables. **No se avanza de fa
 ## Fase 6 — Vertical 5 (MVP 1B): Señas con Mercado Pago (OAuth + Webhooks Idempotentes)
 **Cerrada localmente el 23/12/2026.** [Reauditoría favorable](REVIEW.md) de las correcciones de `0021` y aprobación del responsable. [Alcance de pruebas](STATUS.md#fase-6--mercado-pago-en-pruebas-locales) con la API oficial como única referencia y sin herramientas adicionales. Siguen pendientes la validación externa y el dictamen jurídico antes de cualquier uso real.
 
-- **Objetivo:** Habilitar el cobro directo de señas profesional ↔ cliente en Plan Ilimitado con tolerancia total a fallos de red y pagos tardíos.
+- **Objetivo:** Habilitar el cobro directo de señas profesional ↔ cliente en Pro e Ilimitado con tolerancia total a fallos de red y pagos tardíos.
 - **Entregables:**
   - Evaluar y solicitar aprobación explícita de skills de referencia de Mercado Pago (`mp-webhooks`, `mp-integrate`) antes de implementar.
   - Vinculación OAuth 2.0 por establecimiento con tokens cifrados **AES-256-GCM** (`key_version`) y renovación segura.
@@ -106,12 +106,12 @@ Plan de ejecución incremental por verticales verificables. **No se avanza de fa
 
 ## Interfaz pública y calendario
 
-Etapa autorizada tras el cierre local de Fase 7. El [directorio y calendario](STATUS.md#directorio-y-calendario-públicos) incluyen búsqueda por barrio sugerido, información para clientes y negocios, comparación de planes y disponibilidad mensual. Faltan importes comerciales definitivos y revisión independiente.
+Etapa autorizada tras el cierre local de Fase 7. El [directorio y calendario](STATUS.md#directorio-y-calendario-públicos) incluyen búsqueda por barrio sugerido, información para clientes y negocios, comparación de planes y disponibilidad mensual. Diseño y aranceles aprobados el 24/12/2026. Revisión independiente pendiente.
 
 ## Post-MVP (Iteraciones futuras)
 1. **UI multi-profesional completa en Plan Ilimitado:** Alta y gestión de múltiples profesionales/sillas y cuentas `staff` desde el panel *(modelo de BD ya listo desde Fase 2)*.
 2. **Cobro recurrente automático de suscripciones:** Integración de Mercado Pago Preapproval para automatizar upgrades `Free → Pro → Ilimitado`.
-3. **Widget embebible (`iframe`/script)** para sitios web externos de establecimientos.
+3. **API de integración del turnero** del plan Ilimitado para sitios web externos de establecimientos.
 4. **Estadísticas avanzadas y reportes** para dueños de establecimientos y panel Admin.
-5. **WhatsApp Cloud API oficial (Meta):** Evaluación condicional si la rentabilidad de los planes pagos justifica el costo por mensaje (`USD 0.026`/Utility en Argentina).
+5. **WhatsApp Cloud API oficial (Meta) para Ilimitado:** Evaluación condicional si la rentabilidad de los planes pagos justifica el costo por mensaje (`USD 0.026`/Utility en Argentina).
 6. **Expansión geográfica:** Alta de nuevas ciudades/provincias aprovechando el modelo geográfico normalizado.

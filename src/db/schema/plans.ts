@@ -20,6 +20,7 @@ export const plans = pgTable(
       .generatedAlwaysAsIdentity(),
     code: text("code").$type<PlanCode>().notNull().unique(),
     name: text("name").notNull(),
+    monthlyPriceUsd: integer("monthly_price_usd").notNull(),
     monthlyBookingLimit: integer("monthly_booking_limit"),
     maxProfessionalsIncluded: integer("max_professionals_included").notNull(),
     extraProfessionalAllowed: boolean("extra_professional_allowed")
@@ -42,7 +43,11 @@ export const plans = pgTable(
     ),
     check(
       "plans_limits_check",
-      sql`(${table.monthlyBookingLimit} IS NULL OR ${table.monthlyBookingLimit} > 0) AND ${table.maxProfessionalsIncluded} > 0 AND ${table.directoryPriority} >= 0`,
+      sql`(${table.monthlyBookingLimit} IS NULL OR ${table.monthlyBookingLimit} > 0) AND ${table.maxProfessionalsIncluded} > 0 AND ${table.directoryPriority} >= 0
+        AND ((${table.code} = 'unlimited') = (${table.monthlyBookingLimit} IS NULL))
+        AND (NOT ${table.extraProfessionalAllowed} OR ${table.code} = 'unlimited')
+        AND (NOT ${table.depositsEnabled} OR ${table.code} IN ('pro','unlimited'))
+        AND (CASE WHEN ${table.code} = 'free' THEN ${table.monthlyPriceUsd} = 0 ELSE ${table.monthlyPriceUsd} > 0 END)`,
     ),
   ],
 );

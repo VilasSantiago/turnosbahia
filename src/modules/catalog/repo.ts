@@ -38,7 +38,7 @@ async function context(tx:Tx, account:AccountIdentity, target:bigint|string) {
     establishmentId,role:entry.role,professionalId:entry.professionalId,isActive:true,
   });
   return { ...entry, actor, establishmentId, canDeposit: entry.subscription==="active" &&
-    entry.shop.moderationStatus==="approved" && entry.plan==="unlimited" && entry.deposits };
+    entry.shop.moderationStatus==="approved" && entry.deposits };
 }
 
 export async function loadWorkspace(db: RuntimeDb, account: AccountIdentity, publicId:string, agenda?:string, withHistory=false) {
@@ -77,7 +77,14 @@ export async function loadWorkspace(db: RuntimeDb, account: AccountIdentity, pub
       select (extract(epoch from starts_at)*1000)::float8 as start, (extract(epoch from ends_at)*1000)::float8 as "end"
       from public.bookings where establishment_id=${String(establishmentId)}::bigint and professional_id=${String(professionalId)}::bigint
         and ends_at>now() and (status='confirmed' or (status='pending_payment' and hold_expires_at>now()))`);
-    return { busy:Array.from(busy),shop,now,shopVersion,owner:role==="owner",canDeposit,plan,people,selected,
+    const [quota] = role==="owner" ? await tx.execute<{used:number;cap:number|null}>(sql`
+      select p.monthly_booking_limit cap,(select count(*)::int from public.bookings b
+        where b.establishment_id=s.establishment_id and b.counts_toward_quota
+          and b.quota_month=date_trunc('month',now() at time zone ${shop.timezone})::date
+          and (b.status<>'pending_payment' or b.hold_expires_at>now())) used
+      from public.establishment_subscriptions s join public.plans p on p.id=s.plan_id
+      where s.establishment_id=${String(establishmentId)}::bigint and s.status='active'`) : [];
+    return { busy:Array.from(busy),quota:quota??null,shop,now,shopVersion,owner:role==="owner",canDeposit,plan,people,selected,
       services:catalog,addons:extras,assignments:links,weekly,blocks:unavailable,
       exceptions:special.map(s=>({...s,ranges:rangesByDate.get(s.id) ?? []})) };
   }, true);
@@ -104,7 +111,7 @@ async function save(tx:Tx, cmd:Command, shop:Awaited<ReturnType<typeof context>>
   switch (cmd.op) {
     case "service": {
       const depositEnabled = cmd.depositType !== "none";
-      if (depositEnabled && !shop.canDeposit) throw new CatalogError("La seña requiere un local aprobado con plan Ilimitado activo.");
+      if (depositEnabled && !shop.canDeposit) throw new CatalogError("La seña requiere un local aprobado con plan Pro o Ilimitado activo.");
       const values = { name:cmd.name,description:cmd.description || null,price:cmd.price,pricing:cmd.pricing,
         duration:cmd.duration,buffer:cmd.buffer,active:cmd.active,depositEnabled,
         depositType:cmd.depositType==="none" ? null : cmd.depositType, deposit:depositEnabled ? cmd.deposit! : null };

@@ -86,7 +86,7 @@ export default async function Portal({searchParams}:{searchParams:Promise<Query>
         <h2><ShieldCheck aria-hidden="true"/>Acceso por correo</h2>
         {getRuntimeEnv().EMAIL_TRANSPORT_MODE==="disabled" &&
           <p className="bh-note">El envío de correos está desactivado. En este entorno de prueba el código no llegará a tu casilla.</p>}
-        <Access/>
+        <Access initialReference={ref}/>
         <small>Tu sesión dura 30 minutos. No compartas el código de verificación.</small>
       </section>
     </div></Shell>;

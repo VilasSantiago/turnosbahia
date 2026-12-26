@@ -14,7 +14,7 @@ function explain(error:unknown) {
   return error instanceof Error && error.constructor===Error ? error.message : "Revisá tu conexión e intentá nuevamente.";
 }
 
-export function Access({mode="access"}:{mode?:"access"|"link"|"change"}){
+export function Access({mode="access",initialReference}:{mode?:"access"|"link"|"change";initialReference?:string}){
   const change=mode==="change";
   const [message,setMessage]=useState("");
   const [error,setError]=useState("");
@@ -66,7 +66,7 @@ export function Access({mode="access"}:{mode?:"access"|"link"|"change"}){
         {change?<label>Correo nuevo<input type="email" autoComplete="email" spellCheck={false} name="newEmail" required maxLength={254}/></label>:
         <label>Código de reserva {mode==="access" && <small>Solo para vincular un turno nuevo</small>}
           <input type="text" name="reference" spellCheck={false} required={mode==="link"} autoComplete="off" maxLength={36}
-            placeholder="Copiá el código del comprobante"/></label>}
+            defaultValue={initialReference} placeholder="Copiá el código del comprobante"/></label>}
         <button className="bh-button" type="submit"><KeyRound size={18} aria-hidden="true"/>
           {change?"Enviar ambos códigos":"Enviar código"}</button>
       </fieldset>

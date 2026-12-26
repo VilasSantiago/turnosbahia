@@ -7,7 +7,10 @@ import { Calendar, Customers } from "@/components/bookings/calendar";
 import {accountSummary} from "@/modules/payments/accounts";
 import {paymentConfig} from "@/modules/payments/provider";
 import {PaymentLink} from "@/components/management/payment-link";
+import {ShareCard} from "@/components/management/share-card";
 import { getRuntimeDb } from "@/db";
+import { getRuntimeEnv } from "@/lib/env";
+import { buildQrSvg } from "@/lib/qr";
 import { utcToLocalParts } from "@/lib/time";
 import { loadWorkspace } from "@/modules/catalog/repo";
 import { TenantAccessError } from "@/modules/establishments/tenant-context";
@@ -43,6 +46,12 @@ export default async function WorkspacePage({params,searchParams}:{
   const now=view.now;
   const date=param("fecha") ?? utcToLocalParts(new Date(now),shop.timezone).date;
   const extra=query.extra ? [query.extra].flat() : [];
+  const publicUrl=new URL("/"+shop.slug,getRuntimeEnv().APP_URL).toString();
+  let qrSvg="";
+  if(owner){try{qrSvg=buildQrSvg(publicUrl,`Código QR de ${shop.name}`);}catch{qrSvg="";}}
+  const quota=view.quota;
+  const quotaPct=quota && quota.cap?Math.min(100,Math.round((quota.used/quota.cap)*100)):0;
+  const quotaNearLimit=!!(quota && quota.cap && quotaPct>=80);
   return <Shell>
     <BackLink href={base}>Mis establecimientos</BackLink>
     <div className="bh-between bh-title">
@@ -50,13 +59,28 @@ export default async function WorkspacePage({params,searchParams}:{
     </div>
     <div className="bh-work">
       <aside className="bh-stack">
+        {owner && quota && <section className="bh-card bh-stack">
+          <div className="bh-between">
+            <h2>Consumo del mes</h2>
+            <strong className="bh-quota-num">{quota.used}{quota.cap!==null?` / ${quota.cap}`:" turnos"}</strong>
+          </div>
+          {quota.cap!==null ? <>
+            <div className="bh-meter" role="progressbar" aria-label="Consumo mensual de turnos"
+              aria-valuenow={quota.used} aria-valuemin={0} aria-valuemax={quota.cap}>
+              <span data-warn={quotaNearLimit||undefined} style={{width:`${quotaPct}%`}}/>
+            </div>
+            {quotaNearLimit
+              ? <p className="bh-error">Alcanzaste el {quotaPct}% del cupo mensual. <Link href="/#aranceles">Ver planes</Link> para ampliar tu límite.</p>
+              : <small>Quedan {Math.max(0,quota.cap-quota.used)} turnos disponibles este mes.</small>}
+          </> : <small>Tu plan incluye turnos ilimitados.</small>}
+        </section>}
         {payments && <section className="bh-card bh-stack">
           <h2>Mercado Pago · Pruebas</h2>
           {payments.conflicts>0 && <p role="status">Pagos tardíos con horario ocupado y crédito emitido: {payments.conflicts}.</p>}
           {payments.review>0 && <p role="alert">Pagos que requieren revisión: {payments.review}.</p>}
-          {payments.connected || (view.plan==="unlimited" && shop.moderationStatus==="approved")
+          {payments.connected || view.canDeposit
             ?<PaymentLink shop={String(shop.id)} connected={payments.connected}/>
-            :<p>La vinculación requiere un local aprobado con plan Ilimitado.</p>}
+            :<p>La vinculación requiere un local aprobado con plan Pro o Ilimitado.</p>}
         </section>}
         <nav aria-label="Agendas" className="bh-card bh-stack">
           <h2>Agendas</h2>
@@ -68,6 +92,7 @@ export default async function WorkspacePage({params,searchParams}:{
           <small>Zona horaria · <span title={shop.timezone}>{shop.timezone.split("/").at(-1)?.replaceAll("_"," ")}</span></small>
         </nav>
         {owner && view.plan==="unlimited" && <AddProfessional view={view}/>}
+        {owner && <ShareCard publicUrl={publicUrl} slug={shop.slug} qrSvg={qrSvg} approved={shop.moderationStatus==="approved"}/>}
       </aside>
       <div className="bh-stack" key={selected.publicId}>
         <nav className="bh-tabs" aria-label="Herramientas">

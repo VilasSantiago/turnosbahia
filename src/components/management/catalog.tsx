@@ -61,7 +61,7 @@ function ServiceEditor({view,item}:{view:Workspace;item?:Workspace["services"][n
     <label className="bh-wide">Descripción opcional<textarea rows={2} name="description" maxLength={1000} defaultValue={item?.description ?? ""}/></label>
     {view.canDeposit ? <DepositFields type={item?.depositType ?? "none"} value={item?.deposit ?? ""}/> :
       <><input type="hidden" name="depositType" value="none"/>
-        <small className="bh-wide">Las señas requieren un establecimiento aprobado con plan Ilimitado.
+        <small className="bh-wide">Las señas requieren un establecimiento aprobado con plan Pro o Ilimitado.
           {item?.depositEnabled && " Al guardar se quitará la configuración anterior."}</small></>}
   </Editor>;
 }

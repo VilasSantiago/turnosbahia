@@ -272,8 +272,12 @@ describe("Fase 5 · identidad, reservas vinculadas y créditos", () => {
     await moderate(db,admin,{establishmentId,from:"pending_review",to:"approved",version:(await view()).version});
     try{
       await expect(startLink(db,actor,establishmentId,gateway)).rejects.toThrow();
-      await setPlan(db,admin,{establishmentId,from:"free",to:"unlimited",version:(await view()).planVersion});
       await pg`insert into private.credit_sandbox values(${establishmentId})`;
+      await expect(startLink(db,actor,establishmentId,gateway)).rejects.toThrow();
+      await setPlan(db,admin,{establishmentId,from:"free",to:"pro",version:(await view()).planVersion});
+      await expect(startLink(db,{...staff,sessionId:randomUUID()},establishmentId,gateway)).rejects.toThrow();
+      expect(new URL(await startLink(db,actor,establishmentId,gateway)).searchParams.get("state")).toBeTruthy();
+      await setPlan(db,admin,{establishmentId,from:"pro",to:"unlimited",version:(await view()).planVersion});
       await expect(startLink(db,{...staff,sessionId:randomUUID()},establishmentId,gateway)).rejects.toThrow();
       const state=new URL(await startLink(db,actor,establishmentId,gateway)).searchParams.get("state")!;
       await expect(finishLink(db,{...actor,sessionId:randomUUID()},state,"fake",gateway)).rejects.toThrow();

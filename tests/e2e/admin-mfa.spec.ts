@@ -298,7 +298,12 @@ test.describe("Fase 2.2 — MFA TOTP administrativo obligatorio, RBAC y auditor�
       await create.getByLabel("Nombre").fill(`Rubro ${uid}`);
       await create.getByLabel("Enlace corto").fill(`rubro-${uid}`);
       await create.getByRole("button", { name: "Crear categoría" }).click();
-      await expect(page.locator("summary").filter({ hasText: uid })).toContainText("Activa");
+      const category = page.locator("details").filter({ hasText: uid });
+      await expect(category.locator("summary")).toContainText("Activa");
+      await category.locator("summary").click();
+      await category.getByLabel("Estado").selectOption("false");
+      await category.getByRole("button", {name:"Guardar cambios"}).click();
+      await expect(category.locator("summary")).toContainText("Inactiva");
       await page.goto("/admin", { waitUntil: "networkidle" });
     });
 

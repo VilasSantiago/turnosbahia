@@ -2,13 +2,14 @@
 
 ## Estado vigente
 
-- **Última actualización:** 2026-12-24
+- **Última actualización:** 2026-12-26
 - **Responsabilidades desde el 17/12/2026.** Codex dirige la arquitectura, implementa, prueba y documenta. Gemini en Antigravity audita de forma independiente. El desarrollador humano decide el alcance y aprueba cada fase.
 - **Fases 2.5, 3 y 4 · Cerradas localmente el 22/12/2026.** [Entrega de Codex](#7-correcciones-de-fases-3-y-4) y [reauditoría favorable de Gemini](REVIEW.md#re-auditoría-focalizada-de-fases-25-3-y-4--22-de-diciembre-de-2026). Sin hallazgos críticos, altos ni medios abiertos. Deuda opcional de esta revisión en `2.5-L02` y `F4-L01` a `F4-L03`.
 - **Fase 5A y MVP 1A cerrados el 23/12/2026 por aprobación del responsable.** [Entrega de Codex](#fase-5a--portal-de-clientes) y [dictamen favorable de Gemini](REVIEW.md). Gemini completó la validación en Chromium y la auditoría de seguridad. Solo quedan dos observaciones opcionales, `5A-L01` y `5A-L02`.
 - **Fases 5B y 6 cerradas localmente.** Gemini confirmó `5B-L03` en ambos perfiles de Chromium en el [dictamen de Fase 7](REVIEW.md).
 - **Fase 7 · Cierre local autorizado por el responsable.** [Correcciones de transporte](#correcciones-de-fase-7). El dictamen previo fue condicionado. Queda pendiente la verificación independiente del diferencial y siguen vigentes las [condiciones externas](PILOT.md) para el piloto real.
-- **Interfaz pública · READY_FOR_GEMINI_REVIEW.** [Directorio y calendario](#directorio-y-calendario-públicos). Precios de Pro e Ilimitado pendientes de definición comercial. Base `740b821` con la preparación local de Fase 7 sin commit. Sin despliegue.
+- **Interfaz pública aprobada visualmente · READY_FOR_GEMINI_REVIEW.** [Aranceles y prueba manual](#aranceles-y-prueba-manual) sobre `db340e4`. Incluir [directorio y calendario](#directorio-y-calendario-públicos) y correcciones de Fase 7 desde `740b821`.
+- **Piloto privado autorizado, sin cobros.** Supabase remoto inicializado hasta `0022` con roles separados y retorno de Auth al dominio del piloto. Vercel Production configurado con credenciales web. Ver [controles y pasos pendientes](PILOT.md). El responsable autorizó la revisión manual sin correo solo para el piloto protegido. Quedan pendientes la prueba de identidad, el alta de administrador y la auditoría independiente.
 
 **Para retomar.** Seguir [AGENTS.md §2.4](../AGENTS.md#24-entrega-y-auditoría-diferencial-por-fase). Actualizar esta cabecera y enlazar la última entrega y su dictamen. Los estados de entregas anteriores y del historial indican el momento en que se emitieron.
 
@@ -50,7 +51,7 @@
 ### Pendientes antes de fases posteriores / producción
 - **Riesgo conocido `R-01` (abierto, decisión definitiva antes de despliegue comercial):** `gotrue:v2.199.0` no es atómico ante llamadas directas fuera de Turnos Bahía (`provider-gotrue-limitations.test.ts`). Mitigado dentro de la aplicación por `ADR-017`/`0004`, cookies `HttpOnly` server-only y CSP; monitoreado manualmente vía `.github/workflows/provider-limitations.yml`.
 - **Validación remota de GitHub Actions:** pendiente de primer push/ejecución remota autorizada sobre runners `ubuntu-latest`.
-- **Validación en Supabase Cloud (pendiente antes de despliegue productivo):** verificar `ADR-014`, migraciones hasta `0021` y replicar `supabase/config.toml` (`max_enrolled_factors = 2`, política de contraseñas) en Supabase Cloud; **no se afirma compatibilidad Cloud sin prueba directa previa a producción** (ver [docs/DECISIONS.md](DECISIONS.md)).
+- **Validación en Supabase Cloud (pendiente antes de despliegue productivo):** verificar `ADR-014`, migraciones hasta `0022` y replicar `supabase/config.toml` (`max_enrolled_factors = 2`, política de contraseñas) en Supabase Cloud; **no se afirma compatibilidad Cloud sin prueba directa previa a producción** (ver [docs/DECISIONS.md](DECISIONS.md)).
 - **Inventario histórico de factores verificados:** diferido por decisión explícita (detección de sustitución externa 1-a-1 entre operaciones cerradas).
 - **Antes de usar datos reales para créditos, activar el flujo público o realizar cobros.** Dictamen jurídico sobre créditos, cancelaciones, restitución y consentimiento. P3 ya fue ratificada en [ADR-022](DECISIONS.md).
 - **SMTP Resend para Supabase Auth y programador/retención (antes de usuarios/datos reales):** Configurar SMTP Resend para correos externos de Auth (previa autorización), validar programador externo a Vercel Hobby y aprobar plazos de retención (Ley 25.326).
@@ -153,12 +154,21 @@ Instaladas con `npm ci --ignore-scripts` (versiones exactas en [package.json](..
 
 ---
 
+## Aranceles y prueba manual
+
+**24/12/2026 · Codex implementa, Gemini audita.** Diseño anterior aprobado por el responsable. Base limpia `db340e4`. Migración nueva `0022_commercial_plans.sql` aplicada en PostgreSQL local y segunda ejecución sin cambios. Sin dependencias nuevas ni servicios externos.
+
+- [Planes de Producto](PRODUCT.md) en la portada y en el servidor. La capacidad de cobrar señas depende de la suscripción activa y del plan de un establecimiento aprobado. Se conservan los controles de propietario, aislamiento, consentimiento y simulación. La reducción a Pro conserva la configuración y exige una sola agenda. Al bajar a Free se limpia. Se mantiene la espera por créditos y pagos pendientes.
+- Desplazamiento suave dentro de la portada, filtros conservados y movimiento reducido. Se suspendieron 142 locales sintéticos verificados por titular y ficha, y se desactivaron 20 rubros de prueba locales. La suspensión pasó dos créditos sintéticos a revisión e invalidó sus códigos. Sin borrar reservas ni cuentas. Los registros históricos siguen visibles en administración. Se ajustó la limpieza de las pruebas responsables.
+- Typecheck, lint, build y diff correctos. Tres regresiones en rojo antes del cambio y 4/4 focalizadas en verde. Integración, garantías y recuperación 80/80. Unitarias 219/222, las tres bloqueadas por IPC de tsx pasaron aparte vía Node con `--import tsx`. Playwright 15 HTTP aprobadas y 18 bloqueadas al iniciar Chromium en macOS. Navegador integrado con desplazamiento gradual y foco en la sección de destino comprobados en escritorio y móvil a 360 px.
+- **Revisión pendiente.** Contrastar migración y permisos con `0013` y `0018`, rechazos en Free, P2, elegibilidad Pro y casos E2E de navegación y limpieza. No hay cobros de suscripciones ni conversión automática. WhatsApp automático y API figuran como futuros.
+
 ## Directorio y calendario públicos
 
 **24/12/2026 · Codex implementa y verifica.** El responsable autorizó esta etapa junto al cierre local de Fase 7. Base compartida `740b821`. Se conservaron los archivos anteriores de Fase 7 y el dictamen de Gemini. Sin cambios de paquetes, esquema ni cobros.
 
 - Menú público adaptable, alta de negocio separada de ingreso, portada y buscador, guías de uso, aranceles desde los límites de la base, FAQ y transición de tema con movimiento reducido. Ver [criterios y cartografía](IDENTIDAD_VISUAL.md). Nuevos componentes en `src/components/bookings/`, `theme-choice.tsx` y `src/app/directory.css`.
-- `neighborhood.ts` y `neighborhoods.json` permiten sugerir un barrio con ubicación opcional. El filtro se aplica al confirmar la búsqueda, conserva ranking y paginación y depende del nombre del barrio informado. No mide kilómetros. Los dos precios de pago quedan pendientes, configurables en el servidor.
+- `neighborhood.ts` y `neighborhoods.json` permiten sugerir un barrio con ubicación opcional. El filtro se aplica al confirmar la búsqueda, conserva ranking y paginación y depende del nombre del barrio informado. No mide kilómetros. La entrega posterior de aranceles fija ambos importes.
 - `month.ts`, `agendaMonth` y componente de calendario. Una consulta acotada a 31 días con la función de agenda publicada por profesional y el motor de disponibilidad existente. Incluye horas habituales, excepciones, bloqueos y adicionales. La consulta de agenda manual conserva su tratamiento diario. La reserva vuelve a verificarse en la transacción.
 - Typecheck, lint, build standalone y diff correctos. Integración, garantías y recuperación 79/79. Unitarias 219/222, las tres de IPC de tsx bloqueadas por macOS pasaron por separado con Node y el cargador tsx. Playwright 15/33 por HTTP, los otros 18 casos bloqueados antes de iniciar Chromium. No se verificó GPS físico. Navegador integrado con datos sintéticos en 360, 390, 430, 540, 768, 960, 1120 y 1280 px sin desborde en portada y calendario. Comprobado un día sin cupo con horario de atención y otro con siete opciones. Se simplificó después el selector y se verificó el día sin cupo en desarrollo.
 - **Para Gemini.** Reauditar `F7-M01`, `F7-M02` y `F7-L01` y la interfaz pública en una sola ronda. Repetir las pruebas nativas, en particular GPS simulado de `pilot.spec.ts`, navegación y calendario en `catalog-flow.ts`. Confirmar ambos temas, acceso al directorio desde el perfil, ausencia de coordenadas en URL y conservación de adicionales entre fechas. Registrar el resultado en [REVIEW.md](REVIEW.md).

@@ -45,14 +45,29 @@
   border-radius:50%;flex:none;display:grid;place-items:center;font-size:.88rem;font-weight:700}
 .tb-guides .bh-back {margin-top:auto}
 .tb-plans {gap:0;border:1px solid var(--line);border-radius:18px;background:var(--surface);overflow:hidden}
-.tb-plan {padding:24px}
+.tb-plan {display:flex;flex-direction:column;padding:24px}
 .tb-plan+.tb-plan {border-top:1px solid var(--line)}
 .tb-plan[data-plan=pro] {background:var(--soft)}
 .tb-plan h3 {color:var(--blue)}
 .tb-plan p {margin:8px 0 18px}
 .tb-plan strong {font-size:clamp(1.45rem,3vw,1.96rem);color:var(--text);letter-spacing:-.045em}
 .tb-plan li {font-size:.95rem;align-items:baseline;margin-top:9px}
-.tb-plan li svg {align-self:flex-start;margin-top:4px}
+.tb-plan li svg {flex:none;align-self:flex-start;margin-top:4px}
+.tb-plan-head {display:flex;align-items:center;justify-content:space-between;gap:10px}
+.tb-plan-badge {background:#2454ee;color:#fff;font-size:.78rem}
+.tb-plan-ars {display:block;margin-top:4px;font-size:.84rem;color:var(--muted)}
+.tb-plan-cta {margin-top:auto;padding-top:24px}
+.tb-plan-cta .bh-button {width:100%}
+.tb-shortcuts {display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px;font-size:.86rem;color:var(--muted)}
+.tb-chips {display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.tb-chip {display:inline-flex;align-items:center;min-height:36px;padding:6px 14px;border-radius:999px;font-size:.87rem;font-weight:600;border:1px solid var(--line);background:var(--surface);color:var(--text)}
+.tb-chip:hover {border-color:var(--blue);color:var(--blue)}
+.tb-chip[aria-current="true"] {background:#2454ee;border-color:#2454ee;color:#fff}
+.tb-next-slot {display:inline-flex;align-items:center;gap:6px;width:fit-content;padding:6px 11px;border-radius:10px;background:var(--soft);color:var(--blue);font-size:.85rem;font-weight:560}
+.tb-next-slot:hover {text-decoration:underline}
+.tb-footer-brand {display:inline-flex;align-items:center;gap:8px}
+.tb-footer-brand svg {width:24px;height:24px;color:light-dark(#2454ee,#74a8ff)}
+.tb-footer-links {display:flex;flex-wrap:wrap;align-items:center;gap:16px}
 .tb-plans+p {font-size:.88rem}
 .tb-faq {display:grid;gap:16px}
 .tb-faq details {border-bottom:1px solid var(--line)}
@@ -90,6 +105,7 @@
   .tb-plan {padding:34px}
 }
 @media(prefers-reduced-motion:no-preference){
+  html:has(.tb-home) {scroll-behavior:smooth}
   .tb-faq svg,.tb-visits svg:last-child {transition:transform .22s ease}
   .tb-visits:hover svg:last-child {transform:translateX(4px)}
   .tb-plans,.tb-plan {transition:background-color .28s ease,border-color .28s ease}

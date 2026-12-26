@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowLeft, CircleUserRound, ShieldCheck } from "lucide-react";
 import type { ReactNode } from "react";
+import { BrandMark } from "@/components/brand/logo";
 import { Theme } from "./theme";
 import "./bahia.css";
 
@@ -19,10 +20,7 @@ export function Shell({ children, admin = false, publicNav = false }: { children
       {admin ? <ShieldCheck aria-hidden="true" size={19}/> : <CircleUserRound aria-hidden="true" size={19}/>}
       {admin ? "Panel admin" : "Mi cuenta"}
     </Link>} brand={<Link className="bh-brand" href="/" translate="no">
-      <svg viewBox="0 0 74 36" width="56" aria-hidden="true" fill="currentColor">
-        <path d="M0 31 20 9C31-3 44 1 48 15c1 5-6 7-9 2-4-7-9-6-15-2L4 30Z"/>
-        <path d="M74 4 53 28C42 40 29 35 26 21c-1-5 6-6 9-1 4 6 9 5 15 1L70 5Z"/>
-      </svg>
+      <BrandMark />
       Turnos Bahía
     </Link>}>
       <main id="main-content" tabIndex={-1} className="bh-width bh-main">{children}</main>

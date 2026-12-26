@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
+import { manualPilotReview, pilotGate } from "@/lib/pilot";
 import { redirect } from "next/navigation";
 import { ZodError } from "zod";
 import { getRuntimeDb } from "@/db";
@@ -59,8 +61,11 @@ export async function registerShop(_: FormResult, form: FormData): Promise<FormR
   const env = getRuntimeEnv();
   const db = getRuntimeDb();
   const local = isLoopbackHostname(new URL(env.APP_URL).hostname);
-  if (!env.ADMIN_NOTIFICATION_EMAIL || (!local && (env.EMAIL_TRANSPORT_MODE !== "resend"
-      || env.ADMIN_NOTIFICATION_EMAIL.endsWith(".test")))) {
+  const manual = !local && manualPilotReview(env.EMAIL_TRANSPORT_MODE) &&
+    pilotGate(ownerPath + "/nuevo", (await headers()).get("authorization")) === null;
+  const recipient = env.ADMIN_NOTIFICATION_EMAIL;
+  if (!manual && (!recipient || (!local && (env.EMAIL_TRANSPORT_MODE !== "resend"
+      || recipient.endsWith(".test"))))) {
     return { error: "El alta está temporalmente fuera de servicio. Intentá más tarde." };
   }
   const encryption = { keyHex: env.ENCRYPTION_KEY, keyVersion: env.ENCRYPTION_KEY_VERSION };
@@ -71,7 +76,9 @@ export async function registerShop(_: FormResult, form: FormData): Promise<FormR
     if (!limit.allowed) return { error: "Llegaste al límite de solicitudes. Volvé a intentarlo en una hora." };
     const created = await createEstablishmentWithOwner(db, {
       actor, input: parsed.data,
-      notice: { recipientEmail: env.ADMIN_NOTIFICATION_EMAIL, ownerDisplayName: actor.fullName, encryption },
+      ...(!manual && recipient ? {
+        notice: { recipientEmail: recipient, ownerDisplayName: actor.fullName, encryption },
+      } : {}),
     });
     if (created.notificationId && env.EMAIL_TRANSPORT_MODE === "resend" && env.RESEND_API_KEY && env.RESEND_FROM_EMAIL) {
       await dispatchOutboxNotificationBestEffort(db, {

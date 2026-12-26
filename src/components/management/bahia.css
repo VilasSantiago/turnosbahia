@@ -58,8 +58,8 @@
   display: flex; align-items: center; gap: .55rem;
 }
 .bh-header { min-height: 68px; gap: 6px; }
-.bh-brand { font-weight: 820; font-size: clamp(1.05rem, 4.9vw, 1.6rem); letter-spacing: -.055em; gap: 5px; margin-right: auto; }
-.bh-brand svg { color: light-dark(#2454ee, #548dff); width: clamp(30px, 9vw, 54px); }
+.bh-brand { font-weight: 820; font-size: clamp(1.05rem, 4.9vw, 1.55rem); letter-spacing: -.045em; gap: 8px; margin-right: auto; }
+.bh-brand svg { color: light-dark(#2454ee, #74a8ff); width: clamp(28px, 6.5vw, 38px); height: auto; }
 .bh-theme { justify-content: center; width: 42px; height: 42px; border-radius: 50%; }
 .bh-theme:hover { background: var(--soft); }
 .bh-account { font-size: .87rem; font-weight: 650; min-height: 44px; }
@@ -121,7 +121,11 @@
 .bh-tag { padding: .32rem .7rem; border-radius: 999px; font-weight: 660; font-size: .84rem; }
 .bh-tag[data-status=approved] { color: var(--success); background: light-dark(#dcf8ea,#0b403a); }
 .bh-tag:is([data-status=suspended],[data-status=rejected]) { color: var(--danger); background: light-dark(#ffeeed,#482438); }
-.bh-avatar { display: grid; place-items: center; font-weight: 800; font-size: 1.6rem; width: 56px; height: 56px; border-radius: 16px; margin: 24px 0 14px; }
+.bh-avatar { display: grid; place-items: center; font-weight: 800; font-size: 1.45rem; width: 56px; height: 56px; border-radius: 16px; margin: 24px 0 14px; letter-spacing: -.03em; }
+.bh-avatar[data-tone="1"] { background: light-dark(#e6f6f0, #113a34); color: light-dark(#0a6b52, #7ef0cc); }
+.bh-avatar[data-tone="2"] { background: light-dark(#fff3e0, #3f2b12); color: light-dark(#9a4d00, #ffd089); }
+.bh-avatar[data-tone="3"] { background: light-dark(#f2ebff, #2d1f4d); color: light-dark(#5b21b6, #cbb5ff); }
+.bh-avatar[data-tone="4"] { background: light-dark(#ffeef2, #461d2e); color: light-dark(#a61b46, #ffadc2); }
 .bahia hr { border-color: var(--line); }
 .bh-preview hr { margin: 20px 0; }
 .bh-preview p, .bh-explain p { display: flex; gap: .75rem; margin-top: 10px; }
@@ -206,6 +210,18 @@
   padding: 11px 5px; border-radius: 10px; text-align: center; font-weight: 720; font-variant-numeric: tabular-nums;
 }
 .bh-slots small { display: block; }
+.bh-quota-num { font-variant-numeric: tabular-nums; font-size: 1rem; color: var(--text); }
+.bh-meter { height: 10px; border-radius: 999px; background: var(--soft); overflow: hidden; border: 1px solid var(--line); }
+.bh-meter > span { display: block; height: 100%; border-radius: 999px; background: #2454ee; }
+.bh-meter > span[data-warn] { background: var(--danger); }
+.bh-qr-frame { display: grid; place-items: center; padding: 14px; border-radius: 14px; background: #fff; border: 1px solid var(--line); }
+.bh-qr-frame img { width: 168px; height: 168px; display: block; }
+.bh-share-url { display: block; font-size: .82rem; padding: 8px 10px; border-radius: 8px; background: var(--soft); color: var(--blue); overflow-wrap: anywhere; }
+.bh-pill-on { background: #2454ee; color: #fff; }
+.bh-legal { max-width: 76ch; gap: 22px; }
+.bh-legal p { line-height: 1.65; }
+.bh-legal a:not(.bh-back) { color: var(--blue); text-decoration: underline; }
+.bh-legal-foot { border-top: 1px solid var(--line); padding-top: 16px; }
 @media (min-width: 540px) {
   .bh-work .bh-tabs svg { display: block; }
   .bh-work label.bh-check:has(input:not([name=consent])) { flex: 0 1 auto; }
@@ -227,7 +243,7 @@
 .bh-entry .bh-account {justify-content:center}
 .bh-entry .bh-button {font-size:.9rem;padding:9px 14px;gap:5px}
 .bahia[data-public] .bh-brand {white-space:nowrap}
-.bahia[data-public] .bh-brand svg {width:40px}
+.bahia[data-public] .bh-brand svg {width:34px}
 @media(min-width:540px){
   .bahia[data-public] .bh-width {width:min(1180px,100% - 64px)}
   .bh-entry {flex-direction:row;justify-content:flex-end;gap:24px}

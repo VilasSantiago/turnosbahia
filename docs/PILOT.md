@@ -1,6 +1,17 @@
 # Preparación del piloto de Turnos Bahía
 
-**23/12/2026 · Entorno local con datos sintéticos. Lanzamiento pendiente.** Este documento separa la evidencia técnica de las autorizaciones de uso real. Ver [entrega y resultados](STATUS.md#fase-7--preparación-local-del-piloto) y [decisiones](DECISIONS.md).
+**26/12/2026 · Piloto privado autorizado. Lanzamiento público pendiente.** Este documento separa la evidencia técnica de las autorizaciones de uso real. Ver [entrega y resultados](STATUS.md#fase-7--preparación-local-del-piloto) y [decisiones](DECISIONS.md).
+
+## Piloto en producción
+
+El alcance autorizado es de pruebas privadas en https://turnosbahia-rho.vercel.app con datos de negocio y de clientes ficticios. Usar cuentas propias de prueba. Mantener apagados cobros, crédito simulado, envíos de avisos y tareas de despacho. El correo de confirmación de Supabase Auth es independiente del transporte de la aplicación.
+
+- El proxy exige autenticación HTTP Basic con usuario `piloto` y `PILOT_PASSWORD` aleatoria de 32 bytes en hexadecimal. Sin clave válida en Vercel responde 503. Solo se exceptúan la salud y dos rutas internas con su propio control Bearer. El acceso al piloto no otorga permisos sobre cuentas ni establecimientos. Rotar la clave y redesplegar para cambiar el grupo. No quitar la protección sin revisión específica.
+- Usar un rol web sin propiedad de tablas mediante el pooler transaccional con verificación TLS. Nunca importar a Vercel las variables del migrador, la clave de servicio ni las conexiones administrativas generadas por la integración. Mantener una copia segura de los secretos fuera del repositorio. Revisar las variables tras resincronizar la integración.
+- Comprobar que `/api/health` devuelva 200 con base disponible, que la portada sin contraseña pida acceso (401) y que con contraseña se pueda consultar el directorio. Probar la confirmación desde el mismo navegador que inició el registro en el dominio canónico.
+- Registrar una cuenta separada para administración, confirmar el correo, completar el primer ingreso y verificar su UUID sin membresías. Promover solo con autorización específica del responsable mediante el procedimiento de [administración](../src/db/promote-admin.ts) y configurar MFA. Usar otra cuenta para solicitar el establecimiento.
+- Con transporte desactivado y credencial del piloto verificada en el servidor, el alta queda pendiente sin aviso. Revisar manualmente `/admin/establecimientos`. Al volver a Resend se exige destinatario real. Antes de habilitar el despacho, revisar la cola de pruebas para evitar envíos tardíos. El portal por OTP requiere entrega de correo.
+- Para probar avisos configurar un dominio verificado, `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `ADMIN_NOTIFICATION_EMAIL` y `EMAIL_TRANSPORT_MODE=resend` en producción. Redesplegar y programar POST con Bearer `CRON_SECRET` a `/api/internal/cron/notifications` cada minuto y `/api/internal/cron/plan-reductions` diariamente. Configurar por separado SMTP de Supabase Auth antes de invitar usuarios externos.
 
 ## Qué se puede demostrar
 
@@ -14,7 +25,7 @@
 
 ## Pruebas reproducibles
 
-Usar una base **exclusiva de integración**, con roles de bootstrap, migraciones hasta `0021`, GoTrue y Mailpit locales. Las pruebas crean datos persistentes. Mantener el entorno web separado de las variables de migración y administración. Ver [README](../README.md) y [CI](../.github/workflows/ci.yml).
+Usar una base **exclusiva de integración**, con roles de bootstrap, migraciones hasta `0022`, GoTrue y Mailpit locales. Las pruebas crean datos persistentes. Mantener el entorno web separado de las variables de migración y administración. Ver [README](../README.md) y [CI](../.github/workflows/ci.yml).
 
 1. Ejecutar `npm run typecheck`, `npm run lint`, `npm run test:unit`, `npm run test:integration:app`, `npm run test:provider:guarantees` y `npm run test:recovery`. La caracterización de GoTrue se registra aparte por `R-01`.
 2. Compilar con `npm run build` y copiar `.next/static` dentro de `.next/standalone/.next/`. Ejecutar `npm run test:e2e -- --workers=1 --retries=0` con las variables del proceso de pruebas. El lanzador aísla el entorno web. Exigir verde en escritorio y móvil, sin omitir las pruebas con navegador.

@@ -39,4 +39,6 @@ El calendario del servicio resalta con color y un punto los días con horarios l
 
 **Fuente de la sugerencia de barrio.** Municipalidad de Bahía Blanca, Secretaría de Obras y Servicios Públicos, [Barrios oficiales de la ciudad de Bahía Blanca](https://datos.bahia.gob.ar/dataset/barrios/archivo/59fded87-4830-47c1-a870-a596c963b463), KML del 13/07/2022. Se extrajeron los 99 polígonos, se redondearon los pares longitud y latitud a cinco decimales y se normalizaron nombres para el filtro. Las zonas de Centro se agrupan en Centro. El mapa se carga al solicitar la sugerencia y no requiere un servicio de geocodificación. Ante datos desactualizados, una ubicación imprecisa o falta de permiso, el barrio puede ingresarse manualmente.
 
-Los límites de los planes se leen desde la base. Los precios informativos en pesos enteros se configuran con `PLAN_PRO_ARS` y `PLAN_UNLIMITED_ARS`. Free es gratuito. Un precio ausente o inválido queda a confirmar.
+Los aranceles en USD, cupos, agendas y habilitación de señas se leen de `plans`. Al presentar los importes se aclara la conversión a pesos al pagar y se identifican las prestaciones futuras.
+
+Los enlaces internos de la portada conservan los filtros y desplazan suavemente la vista hasta la sección. La navegación respeta la preferencia de movimiento reducido.

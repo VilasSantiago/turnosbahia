@@ -51,6 +51,9 @@ test("la portada muestra los planes y habilita ubicación solo en el directorio"
     expect(content).toContain(`id="${section}"`);
   }
   for(const code of ["free","pro","unlimited"])expect(content).toContain(`data-plan="${code}"`);
+  for(const text of ["Gratis","USD 10","USD 35","15 turnos al mes","300 turnos al mes",
+    "Turnos ilimitados","pesos argentinos","Mercado Pago","WhatsApp","API"])expect(content).toContain(text);
+  expect(content).not.toContain("A confirmar");
   expect(home.headers()["permissions-policy"]).toContain("geolocation=(self)");
   expect((await request.get("/mi-turno")).headers()["permissions-policy"]).toContain("geolocation=()");
 });
@@ -65,7 +68,12 @@ test("la sugerencia de barrio usa GPS sintético y espera confirmación antes de
   await page.getByRole("button",{name:"Buscar",exact:true}).click();
   await expect(page).toHaveURL(/area=Centro/);
   expect(page.url()).not.toMatch(/38\.7183|62\.2663/);
+  await page.emulateMedia({reducedMotion:"no-preference"});
+  await expect(page.locator("html")).toHaveCSS("scroll-behavior","smooth");
   if(isMobile)await page.getByRole("button",{name:"Abrir menú"}).click();
   await page.getByRole("link",{name:"Aranceles",exact:true}).click();
   await expect(page.locator("#aranceles h2")).toBeInViewport();
+  await expect(page).toHaveURL(/area=Centro.*#aranceles$/);
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await expect(page.locator("html")).toHaveCSS("scroll-behavior","auto");
 });

@@ -1,6 +1,6 @@
-import { CalendarCheck2 } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { BrandMark } from "@/components/brand/logo";
 
 interface AuthShellProps {
   title: string;
@@ -24,7 +24,7 @@ export function AuthShell({
             className="inline-flex items-center gap-2.5 text-base font-semibold tracking-tight focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-foreground"
             translate="no"
           >
-            <CalendarCheck2 className="h-5 w-5 shrink-0" aria-hidden="true" />
+            <BrandMark className="h-7 w-7 shrink-0 text-primary-foreground" />
             <span>Turnos&nbsp;Bahía</span>
           </Link>
           <span className="text-xs text-primary-foreground/80">
@@ -43,7 +43,14 @@ export function AuthShell({
         </div>
 
         <p className="hidden text-xs text-primary-foreground/70 lg:block">
-          Turnos&nbsp;Bahía — Plataforma de gestión de turnos
+          Turnos&nbsp;Bahía —{" "}
+          <Link href="/privacidad" className="underline underline-offset-2 hover:text-primary-foreground">
+            Privacidad
+          </Link>{" "}
+          ·{" "}
+          <Link href="/terminos" className="underline underline-offset-2 hover:text-primary-foreground">
+            Términos
+          </Link>
         </p>
       </aside>
 

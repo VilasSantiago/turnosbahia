@@ -38,16 +38,22 @@ Turnos Bahía monetiza **exclusivamente mediante suscripciones de planes pagos**
 
 | Capacidad | Plan Free | Plan Pro | Plan Ilimitado |
 | :--- | :---: | :---: | :---: |
-| **Cupo mensual de turnos** | Reducido (10–15 turnos/mes; valor inicial configurable: **15**) | Intermedio (30–50 turnos/mes; valor inicial configurable: **50**) | **Ilimitados** |
+| **Precio mensual** | Gratis | USD 10 | USD 35 |
+| **Cupo mensual de turnos** | 15 | 300 | Sin límite |
+| **Enlace propio y adicionales** | Sí | Sí | Sí |
+| **Soporte** | Técnico por Gmail | Prioritario por correo | Prioritario |
 | **Profesionales / agendas por establecimiento** | 1 | 1 | Múltiples (hasta **5 incluidos**; adicional comercial configurable por profesional extra >5) |
-| **Cobro de señas (Mercado Pago)** | No | No | **Sí** |
-| **Visibilidad en directorio** | Estándar | Media | Prioritaria / destacada |
+| **Señas automáticas con Mercado Pago y saldo a favor** | No | Sí | Sí |
+| **Visibilidad en directorio** | Estándar | Preferencial | Destacada al inicio |
+| **WhatsApp automático y API para integrar el turnero** | No | No | Previstos, aún sin habilitar |
 | **Notificaciones por email (Resend)** | Sí (confirmación, cancelación y recordatorios) | Sí | Sí |
 | **Activación en MVP** | Automática tras aprobación Admin | Gestión manual por Admin (suscripción automática en post-MVP) | Gestión manual por Admin (suscripción automática en post-MVP) |
 
+**Aranceles aprobados el 24/12/2026.** La suscripción se expresa en USD por establecimiento y se pesifica al momento del pago. Para habilitar cobros falta definir fuente y redondeo de la cotización. Las señas siguen expresadas en ARS. Los servicios de pago y avisos externos permanecen deshabilitados en el entorno local. Las agendas de Ilimitado pueden representar profesionales, consultorios o canchas.
+
 **P1 ratificada el 22/12/2026.** Medir por creación en mes local. Online y manual consumen una unidad. Ausencia y cancelación del cliente la mantienen. La cancelación profesional antes del inicio y la expiración la liberan en el período original. Reprogramar conserva el consumo.
 
-> **Regla de cupo mensual:** Los límites se almacenan parametrizados en base de datos (`plans`) para ajustar fácilmente 10 vs. 15 o 30 vs. 50 sin desplegar cambios de código. El cómputo se evalúa por mes calendario en la zona horaria del establecimiento.
+> **Regla de cupo mensual:** Los límites se almacenan parametrizados en base de datos (`plans`) para ajustar los cupos sin desplegar cambios de código. El cómputo se evalúa por mes calendario en la zona horaria del establecimiento.
 
 ### 3.1 P3 · Créditos por seña
 
@@ -61,7 +67,7 @@ El 23/12/2026 el responsable difirió la revisión jurídica del apartado 4.3 y 
 
 - Si hay más agendas activas de las que permite el plan de destino, el dueño elige cuál conservar activa. Tanto Free como Pro admiten una agenda.
 - La reducción espera mientras haya créditos vigentes o en revisión, o turnos confirmados o pendientes de pago con una seña o un crédito comprometidos. Al resolver esas obligaciones y elegir la agenda cuando corresponda, se puede aplicar la baja al cierre del período. Esta aclaración de P2 se adoptó el 23/12/2026 al autorizar la corrección 5B-M02.
-- Al aplicar la reducción, las demás agendas dejan de admitir reservas nuevas, tanto en línea como manuales. Si el nuevo plan excluye señas, se desactivan y se eliminan sus valores configurados en todos los servicios. Volver a Ilimitado requiere configurarlas de nuevo. Se conservan las condiciones de los turnos anteriores.
+- Al aplicar la reducción, las demás agendas dejan de admitir reservas nuevas, tanto en línea como manuales. Si el nuevo plan excluye señas, se desactivan y se eliminan sus valores configurados en todos los servicios. Al volver desde Free hay que configurarlas nuevamente. El paso de Ilimitado a Pro conserva las señas. Se conservan las condiciones de los turnos anteriores.
 - Se conservan todos los turnos existentes, incluidos los futuros de las agendas deshabilitadas, y las obligaciones ya asumidas. Se guarda el historial de cada agenda para permitir una futura reactivación.
 
 ---
@@ -111,14 +117,14 @@ El 23/12/2026 el responsable difirió la revisión jurídica del apartado 4.3 y 
 - Recordatorios y avisos transaccionales por email vía Resend.
 
 ### MVP 1B — Señas con Mercado Pago y códigos de crédito
-- Vinculación OAuth 2.0 con la cuenta de Mercado Pago del establecimiento (habilitado para Plan Ilimitado).
+- Vinculación OAuth 2.0 con la cuenta de Mercado Pago del establecimiento (habilitado para Pro e Ilimitado).
 - Checkout Pro de señas con hold temporal de 15 min y webhooks HMAC-SHA256 idempotentes.
 - Emisión, visualización protegida (DNI + OTP) y canje atómico de **códigos de crédito de seña** (vigencia 30 días, cobertura 100% de nueva seña, acuerdo explícito en UI).
 
 ### Post-MVP (Iteraciones posteriores)
 - Interfaz completa multi-profesional en panel de Plan Ilimitado *(el esquema de BD y RLS soportan 1:N desde MVP 1A)*.
 - Cobro recurrente automático de suscripciones (Mercado Pago Preapproval).
-- Widget embebible (`iframe`/script) para sitios externos.
+- API de integración del turnero en sitios externos del plan Ilimitado.
 - Panel de estadísticas avanzadas y reportes exportables.
-- Notificaciones automáticas por WhatsApp Cloud API (acotadas a planes pagos si la rentabilidad lo justifica).
+- Notificaciones automáticas por WhatsApp Cloud API en el plan Ilimitado, sujetas a aprobación del proveedor y sus costos.
 - Reseñas públicas, listas de espera y expansión multi-ciudad (el modelo geográfico ya soporta múltiples ciudades desde MVP 1A).

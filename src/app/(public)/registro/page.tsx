@@ -11,16 +11,31 @@ export const metadata: Metadata = {
   title: "Crear cuenta — Turnos Bahía",
 };
 
-export default async function RegisterPage({searchParams}:{searchParams:Promise<{negocio?:string}>}) {
+const PLAN_LABELS: Record<string, string> = {
+  free: "Plan Free (Gratis · 15 turnos/mes)",
+  pro: "Plan Pro (USD 10/mes · 300 turnos y señas)",
+  unlimited: "Plan Ilimitado (USD 35/mes · turnos ilimitados y hasta 5 agendas)",
+};
+
+export default async function RegisterPage({searchParams}:{searchParams:Promise<{negocio?:string;plan?:string}>}) {
+  const params = await searchParams;
+  const plan = params.plan && params.plan in PLAN_LABELS ? params.plan : undefined;
   const user = await getServerSessionUser();
   if (user) {
-    redirect((await searchParams).negocio==="1"?"/cuenta/establecimientos/nuevo":"/cuenta");
+    if (params.negocio === "1") {
+      redirect(plan ? `/cuenta/establecimientos/nuevo?plan=${plan}` : "/cuenta/establecimientos/nuevo");
+    }
+    redirect("/cuenta");
   }
 
   return (
     <AuthShell
       title="Crear cuenta"
-      description="Completá tus datos. Te enviaremos un correo de confirmación para activar tu cuenta."
+      description={
+        plan
+          ? `Plan de interés: ${PLAN_LABELS[plan]}. Completá tus datos para crear tu cuenta y registrar tu negocio.`
+          : "Completá tus datos. Te enviaremos un correo de confirmación para activar tu cuenta."
+      }
       footer={
         <p>
           ¿Ya tenés cuenta?{" "}
@@ -33,6 +48,11 @@ export default async function RegisterPage({searchParams}:{searchParams:Promise<
         </p>
       }
     >
+      {plan && (
+        <p className="rounded-md border border-primary/30 bg-secondary px-4 py-3 text-sm text-foreground">
+          Elegiste <strong>{PLAN_LABELS[plan]}</strong>. Al aprobarse tu negocio comenzás en Free y el equipo activa el plan solicitado.
+        </p>
+      )}
       <RegisterForm />
     </AuthShell>
   );

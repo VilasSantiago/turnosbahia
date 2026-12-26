@@ -37,32 +37,51 @@ function Entry({entry:b,manage=false}:{entry:Awaited<ReturnType<typeof calendar>
 }
 
 export async function Calendar({view,user,query}:Props) {
-  const date=parseDay(query.fecha)??utcToLocalParts(new Date(view.now),view.shop.timezone).date;
+  const todayStr=utcToLocalParts(new Date(view.now),view.shop.timezone).date;
+  const tomorrowStr=moveDay(todayStr,1);
+  const date=parseDay(query.fecha)??todayStr;
   const week=query.periodo==="semana";
+  const upcomingOnly=query.filtro==="proximos";
   const agenda=view.selected.publicId;
   const span=week?7:1;
-  const nav=(step:number)=>"?vista=calendario&agenda="+agenda+"&periodo="+(week?"semana":"dia")+"&fecha="+moveDay(date,span*step);
+  const link=(opts:{fecha?:string;periodo?:"dia"|"semana";filtro?:string})=>{
+    const p=new URLSearchParams({vista:"calendario",agenda,periodo:opts.periodo??(week?"semana":"dia"),fecha:opts.fecha??date});
+    const f=opts.filtro===undefined?(upcomingOnly?"proximos":""):opts.filtro;
+    if(f)p.set("filtro",f);
+    return "?"+p.toString();
+  };
+  const nav=(step:number)=>link({fecha:moveDay(date,span*step)});
   const [{rows,quota},shop]=await Promise.all([calendar(getRuntimeDb(),user,view,date,week),
     view.selected.isActive ? profile(getRuntimeDb(),view.shop.slug):null]);
+  const visible=upcomingOnly?rows.filter(b=>b.status==="confirmed" && !b.finished):rows;
   return <>
     <section className="bh-card bh-stack tb-calendar">
       <div className="bh-between"><h2><CalendarDays aria-hidden="true" size={20}/>Calendario</h2>
         {quota && <span className="bh-tag">Este mes · {quota.used} / {quota.cap??"sin límite"}</span>}</div>
+      <div className="bh-row" role="group" aria-label="Accesos rápidos de agenda">
+        <Link className={date===todayStr && !week?"bh-tag bh-pill-on":"bh-tag"} href={link({fecha:todayStr,periodo:"dia"})}>Hoy</Link>
+        <Link className={date===tomorrowStr && !week?"bh-tag bh-pill-on":"bh-tag"} href={link({fecha:tomorrowStr,periodo:"dia"})}>Mañana</Link>
+        <Link className={week?"bh-tag bh-pill-on":"bh-tag"} href={link({fecha:todayStr,periodo:"semana"})}>Esta semana</Link>
+        <Link className={upcomingOnly?"bh-tag bh-pill-on":"bh-tag"} href={link({filtro:upcomingOnly?"":"proximos"})}>
+          {upcomingOnly?"Mostrando solo próximos":"Solo próximos"}
+        </Link>
+      </div>
       <form className="bh-row" method="get">
         <input type="hidden" name="agenda" value={agenda}/><input type="hidden" name="vista" value="calendario"/>
+        {upcomingOnly && <input type="hidden" name="filtro" value="proximos"/>}
         <label>Desde<input name="fecha" type="date" defaultValue={date} required/></label>
         <label>Vista<select name="periodo" defaultValue={week?"semana":"dia"}><option value="dia">Día</option><option value="semana">Semana</option></select></label>
         <button className="bh-button">Ver agenda</button>
       </form>
       <nav className="bh-between" aria-label="Fechas">
         <Link className="bh-back" href={nav(-1)}>Anterior</Link>
-        <Link className="bh-back" href={"?vista=calendario&agenda="+agenda}>Hoy</Link>
+        <Link className="bh-back" href={link({fecha:todayStr,periodo:"dia",filtro:""})}>Hoy</Link>
         <Link className="bh-back" href={nav(1)}>Siguiente</Link>
       </nav>
       {Array.from({length:span},(_,i)=>moveDay(date,i)).map(day=>{
-        const entries=rows.filter(b=>b.day===day);
-        return <section key={day}><h3>{dateLabel(day)}</h3>
-          {entries.length?entries.map(b=><Entry entry={b} key={b.ref} manage/>):<p>Sin turnos para este día.</p>}
+        const entries=visible.filter(b=>b.day===day);
+        return <section key={day}><h3>{dateLabel(day)}{week && entries.length>0 && <small> · {entries.length} {entries.length===1?"turno":"turnos"}</small>}</h3>
+          {entries.length?entries.map(b=><Entry entry={b} key={b.ref} manage/>):<p>{upcomingOnly?"Sin próximos turnos confirmados para este día.":"Sin turnos para este día."}</p>}
         </section>;
       })}
     </section>

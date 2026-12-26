@@ -22,7 +22,8 @@ export function getRuntimeSql(): Sql {
       // postgres.js interpreta "require" sin comprobar el certificado. Forzar verificación remota.
       ...(!isLoopbackHostname(new URL(env.DATABASE_URL).hostname) && {ssl: {rejectUnauthorized: true}}),
       prepare: false,
-      max: 10,
+      // El pooler transaccional compartido no admite pipelining.
+      ...(process.env.VERCEL === "1" ? {max: 3, max_pipeline: 1} : {max: 10}),
       idle_timeout: 20,
       connect_timeout: 5,
     });

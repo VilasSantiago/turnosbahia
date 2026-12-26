@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import {usePathname} from "next/navigation";
 import {CircleUserRound,Menu,Moon,Plus,Sun,X} from "lucide-react";
 import {useRef,useState,useContext,type ReactNode} from "react";
 import {flushSync} from "react-dom";
@@ -15,6 +16,7 @@ export function Theme({children,brand,account,publicNav=false}:{
   children:ReactNode;brand:ReactNode;account:ReactNode;publicNav?:boolean;
 }){
   const {theme,choose}=useContext(ThemeChoice)!;
+  const home=usePathname()==="/";
   const [open,setOpen]=useState(false);
   const menu=useRef<HTMLButtonElement>(null);
   const toggle=<button type="button" className="bh-theme" aria-label="Cambiar tema claro u oscuro" onClick={()=>{
@@ -39,7 +41,9 @@ export function Theme({children,brand,account,publicNav=false}:{
         </button>
         <div id="public-links" data-open={open}>
           <div className="bh-sections">
-            {sections.map(([id,label])=><Link key={id} href={"/#"+id} onClick={()=>setOpen(false)}>{label}</Link>)}
+            {sections.map(([id,label])=>home
+              ? <a key={id} href={"#"+id} onClick={()=>setOpen(false)}>{label}</a>
+              : <Link key={id} href={"/#"+id} onClick={()=>setOpen(false)}>{label}</Link>)}
           </div>
           <div className="bh-entry">
             <Link className="bh-account" href="/login"><CircleUserRound size={18} aria-hidden="true"/>Ingresar</Link>

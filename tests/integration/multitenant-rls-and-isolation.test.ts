@@ -123,7 +123,11 @@ describe("Fase 2.3 — Esquema multi-tenant, FKs compuestas (H-03), CHECKs (M-05
     defaultCategoryId = activeCategories[0]!.id;
   });
 
+  const published: string[] = [];
   afterAll(async () => {
+    if (published.length) await migratorSql!`
+      update public.establishments set moderation_status='suspended'
+      where id in ${migratorSql!(published)} and moderation_status='approved'`;
     await runtimeSql?.end({ timeout: 5 });
     await singleConnSql?.end({ timeout: 5 });
     await migratorSql?.end({ timeout: 5 });
@@ -289,7 +293,9 @@ describe("Fase 2.3 — Esquema multi-tenant, FKs compuestas (H-03), CHECKs (M-05
     expect(allPlans[0]?.monthlyBookingLimit).toBe(15);
     expect(allPlans[0]?.maxProfessionalsIncluded).toBe(1);
     expect(allPlans[0]?.depositsEnabled).toBe(false);
-    expect(allPlans[1]?.monthlyBookingLimit).toBe(50);
+    expect(allPlans[1]?.monthlyBookingLimit).toBe(300);
+    expect(allPlans[1]?.depositsEnabled).toBe(true);
+    expect(allPlans.map(p => p.monthlyPriceUsd)).toEqual([0, 10, 35]);
     expect(allPlans[1]?.maxProfessionalsIncluded).toBe(1);
     expect(allPlans[2]?.monthlyBookingLimit).toBeNull();
     expect(allPlans[2]?.maxProfessionalsIncluded).toBe(5);
@@ -494,6 +500,7 @@ describe("Fase 2.3 — Esquema multi-tenant, FKs compuestas (H-03), CHECKs (M-05
       },
     });
 
+    published.push(String(estA.establishmentId), String(estB.establishmentId));
     // Aprobar ambos locales vía migrador (simula escenario más exigente: ambos locales aprobados)
     await migratorSql!`
       UPDATE public.establishments
@@ -1579,6 +1586,7 @@ describe("Fase 2.3 — Esquema multi-tenant, FKs compuestas (H-03), CHECKs (M-05
       },
     });
 
+    published.push(String(est.establishmentId));
     // 2. Moderación legítima por platform_admin AAL2 (pending_review -> approved) continúa funcionando
     await runWithActorContext(
       runtimeDb,

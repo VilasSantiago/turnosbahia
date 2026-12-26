@@ -4,7 +4,8 @@ import Link from "next/link";
 import Form from "next/form";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, CalendarCheck2 } from "lucide-react";
+import { CheckCircle2, CalendarCheck2, CalendarPlus, Check, Copy } from "lucide-react";
+import { buildBookingIcs } from "@/lib/ics";
 import type { BookingInput } from "@/modules/bookings/input";
 
 // Una cotización solo vale para la fecha y los adicionales con los que se consultó.
@@ -20,16 +21,48 @@ export function QuoteForm({action,controls,children}:{action:string;controls:Rea
 
 type Selection=Omit<BookingInput,"name"|"email"|"phone"|"dni"|"start">;
 
-export function Confirm({selection,slots,at,manual,summary,checkout=false,deposit=0,cancellation}:{
+export function Confirm({selection,slots,at,manual,summary,checkout=false,deposit=0,cancellation,calendarEvent}:{
   selection:Selection; slots:{start:string;label:string}[]; at?:string; manual:boolean; summary:string;checkout?:boolean;deposit?:number;cancellation?:number;
+  calendarEvent?:{title:string;location?:string;durationMinutes:number};
 }) {
   const [pending,setPending]=useState(false);
   const [error,setError]=useState("");
   const [replayed,setReplayed]=useState(false);
   const [done,setDone]=useState("");
+  const [copied,setCopied]=useState(false);
   const [redeem,setRedeem]=useState(false);
   const [start,setStart]=useState(at ?? "");
   const router=useRouter();
+  async function copyCode() {
+    if (!done) return;
+    try {
+      await navigator.clipboard.writeText(done);
+      setCopied(true);
+      window.setTimeout(()=>setCopied(false),2500);
+    } catch {
+      setCopied(false);
+    }
+  }
+  function downloadIcs() {
+    if (!done || !start || !calendarEvent) return;
+    const ics=buildBookingIcs({
+      uid:done,
+      summary:calendarEvent.title,
+      startsAtIso:start,
+      durationMinutes:calendarEvent.durationMinutes,
+      location:calendarEvent.location,
+      description:`Código de reserva: ${done}\nGestioná tu turno en /mi-turno`,
+    });
+    const blob=new Blob([ics],{type:"text/calendar;charset=utf-8"});
+    const href=URL.createObjectURL(blob);
+    const a=document.createElement("a");
+    a.href=href;
+    a.download=`turno-${done.slice(0,8)}.ics`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(href);
+  }
   async function submit(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
@@ -54,7 +87,16 @@ export function Confirm({selection,slots,at,manual,summary,checkout=false,deposi
     <h2><CheckCircle2 aria-hidden="true"/>{replayed?"Solicitud ya registrada":"Turno registrado"}</h2>
     {replayed && <p>Recuperamos el código original. Si el turno cambió, consultá su estado con el local.</p>}
     <p>{summary} · {time} h</p><p>Guardá el código de la reserva</p><strong translate="no">{done}</strong>
-    {!manual && <Link href="/mi-turno" className="bh-button">{deposit?"Ver mis turnos":"Vincular a mis turnos"}</Link>}
+    <div className="bh-row">
+      <button type="button" className="bh-button bh-secondary" onClick={()=>void copyCode()}>
+        {copied?<Check size={17} aria-hidden="true"/>:<Copy size={17} aria-hidden="true"/>}
+        {copied?"Código copiado":"Copiar código"}
+      </button>
+      {calendarEvent && start && <button type="button" className="bh-button bh-secondary" onClick={downloadIcs}>
+        <CalendarPlus size={17} aria-hidden="true"/>Agregar al calendario (.ics)
+      </button>}
+    </div>
+    {!manual && <Link href={deposit?"/mi-turno":"/mi-turno?turno="+encodeURIComponent(done)} className="bh-button">{deposit?"Ver mis turnos":"Vincular a mis turnos"}</Link>}
     {manual && <button type="button" className="bh-button" onClick={()=>router.refresh()}>Actualizar calendario</button>}
   </section>;
   // El método POST impide que los datos personales lleguen a la URL incluso antes de la hidratación.

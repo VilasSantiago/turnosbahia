@@ -128,5 +128,7 @@ export async function exerciseCatalog(admin:Page, owner:Page, uid:string) {
   await card.getByLabel("Agenda que querés conservar").selectOption({label:"María Agenda"});
   await card.getByRole("button",{name:"Guardar elección"}).click();
   await expect(card).toContainText("Agenda elegida · María Agenda");
+  await review.getByRole("button",{name:"Suspender",exact:true}).click();
+  await expect(review).toContainText("Suspendido");
   await admin.goto("/admin",{waitUntil:"networkidle"});
 }

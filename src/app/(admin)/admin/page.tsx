@@ -1,7 +1,6 @@
 import {
   Activity,
   ArrowLeft,
-  CalendarCheck2,
   KeyRound,
   LogOut,
   ShieldAlert,
@@ -9,6 +8,7 @@ import {
 } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { BrandMark } from "@/components/brand/logo";
 import {
   BackupTotpEnrollmentForm,
   ExternalOrphanNoticeBox,
@@ -69,10 +69,7 @@ export default async function AdminPage() {
               className="inline-flex items-center gap-2 text-base font-semibold tracking-tight text-foreground focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               translate="no"
             >
-              <CalendarCheck2
-                className="h-5 w-5 text-primary"
-                aria-hidden="true"
-              />
+              <BrandMark className="h-7 w-7 shrink-0 text-primary" />
               <span>Turnos&nbsp;Bahía</span>
             </Link>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-secondary px-2.5 py-0.5 text-xs font-medium text-primary">

@@ -91,6 +91,7 @@ export async function Reservation({shop,query,agenda}: {shop:Profile;query:Query
       {extras.length>0 && <p>Incluye {selected.extras.filter(a=>extras.includes(a.id)).map(a=>a.name).join(", ")}.</p>}
       {slots.length>0 ? <Confirm key={requestId} selection={{...input.data,requestId,price:result.price,
         duration:result.duration,occupied:result.occupied}} manual={!!agenda} checkout={checkout} summary={summary} deposit={result.deposit} cancellation={shop.cancellation}
+        calendarEvent={{title:`${selected.name} · ${shop.name}`,location:[shop.address,shop.area,shop.city].filter(Boolean).join(", "),durationMinutes:result.duration}}
         at={slots.find(s=>s.start===query.hora)?.start} slots={slots}/> :
         <p role="status" className="bh-note">No hay horarios disponibles para esa fecha. Probá con otro día.</p>}
     </>:<p role="alert">Revisá la fecha y los adicionales seleccionados.</p>}

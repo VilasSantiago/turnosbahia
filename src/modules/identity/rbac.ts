@@ -384,7 +384,7 @@ export function evaluateAuthorization(
       if (!rbacDecision.allowed) {
         return rbacDecision;
       }
-      // Capa 2: elegibilidad comercial (Plan Ilimitado + local aprobado) ligada al mismo establishmentId
+      // Capa 2: elegibilidad comercial (plan con señas + local aprobado) ligada al mismo establishmentId
       return evaluateMercadoPagoCommercialEligibility(
         resource.establishmentId!,
         resource.commercialContext,

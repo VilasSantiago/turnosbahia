@@ -13,9 +13,9 @@ Ante cualquier conflicto entre una skill instalada y este documento, **prevalece
 - **Alcance geográfico:** Lanzamiento inicial en **Bahía Blanca, Argentina**, con modelado agnóstico de ubicación (país, provincia, localidad, zona/barrio, zona horaria IANA; por defecto `America/Argentina/Buenos_Aires`) para futura expansión.
 - **Modelo multi-profesional:** El diseño de datos modela desde el inicio **Establecimiento → múltiples Profesionales/agendas (1:N)**, operando con 1 profesional en planes Free/Pro y múltiples profesionales en paralelo en Plan Ilimitado.
 - **Planes comerciales:**
-  - **Free:** cupo mensual reducido (ej. 10–15 turnos/mes) orientado a conversión.
-  - **Pro:** cupo mensual intermedio (ej. 30–50 turnos/mes), limitado a 1 profesional por emprendimiento.
-  - **Ilimitado:** turnos ilimitados, múltiples profesionales (5 incluidos, posible adicional >5), habilitación de cobro de señas y mayor visibilidad comercial.
+  - **Free:** gratuito, 15 turnos mensuales y una agenda.
+  - **Pro:** USD 10 mensuales, 300 turnos, una agenda y señas con Mercado Pago.
+  - **Ilimitado:** USD 35 mensuales, turnos ilimitados, múltiples profesionales (5 incluidos, posible adicional >5), habilitación de cobro de señas y mayor visibilidad comercial.
 - **Modelo financiero y pagos:**
   - Las transacciones de señas son **100% directas entre profesional y cliente** (Turnos Bahía no intermedia fondos ni cobra comisión sobre señas). La plataforma monetiza exclusivamente mediante suscripciones de planes pagos.
   - **Cancelaciones con seña:** si el cliente cancela dentro de la ventana horaria definida por el profesional (o si cancela el profesional), **no hay reembolso monetario**; se emite un **código de crédito** válido por **30 días corridos** únicamente para el **mismo establecimiento**, cubriendo el **100% del valor total de la próxima seña incluso si el profesional aumentó el monto** (requiere aceptación explícita de este acuerdo por profesional y cliente).
