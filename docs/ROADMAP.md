@@ -104,9 +104,9 @@ Plan de ejecución incremental por verticales verificables. **No se avanza de fa
 
 ---
 
-## Interfaz pública y calendario
+## Interfaz pública, calendario y piloto privado
 
-Etapa autorizada tras el cierre local de Fase 7. El [directorio y calendario](STATUS.md#directorio-y-calendario-públicos) incluyen búsqueda por barrio sugerido, información para clientes y negocios, comparación de planes y disponibilidad mensual. Diseño y aranceles aprobados el 24/12/2026. Revisión independiente pendiente.
+**Piloto privado desplegado el 26/12/2026 (`ae289fd`) en `https://turnosbahia-rho.vercel.app` (protegido por HTTP Basic Auth, sin monetización ni cobros reales).** Incluye directorio con sugerencia de barrio, calendario mensual, planes comerciales (`0022`), logo oficial, páginas legales base (`/privacidad`, `/terminos`), descarga `.ics`, QR del local y barra de cupo. **En curso (`BLOCKED_EXTERNAL`):** configuración de dominio/Resend, SMTP de Supabase Auth, autorización de programador (`pg_cron` + `pg_net`), enrolamiento MFA del administrador, validación funcional privada (Etapa 5) y auditoría independiente de Codex antes de considerar lanzamiento público.
 
 ## Post-MVP (Iteraciones futuras)
 1. **UI multi-profesional completa en Plan Ilimitado:** Alta y gestión de múltiples profesionales/sillas y cuentas `staff` desde el panel *(modelo de BD ya listo desde Fase 2)*.

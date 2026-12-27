@@ -107,14 +107,14 @@ Registro cronológico de las decisiones técnicas y comerciales aprobadas por el
 ---
 
 ## ADR-014 — Resolución en PostgreSQL 17 local/CI: Clave foránea `profiles.id → auth.users(id)` bajo rol migrador separado (Opción A)
-- **Fecha:** 2026-12-16 | **Estado:** Aprobada y verificada en PostgreSQL 17.12 local/CI *(compatibilidad con Supabase Cloud pendiente de validación empírica previa al despliegue)*
+- **Fecha:** 2026-12-16 *(validado en Supabase Cloud el 2026-12-26)* | **Estado:** Aprobada y verificada en PostgreSQL 17 local/CI y en Supabase Cloud (`vwxurlhgmhvnieyqswnd`, 23 migraciones `0000`–`0022`, roles separados y `DATABASE_CA_BASE64` con TLS `verify-full`).
 - **Contexto:** En `supabase/postgres:17.12.0.006`, `auth.users` pertenece a `supabase_auth_admin` y el rol administrativo `postgres` posee `REFERENCES` sobre `auth.users` **sin** `WITH GRANT OPTION` (`postgres=ar*wdDxtm/supabase_auth_admin`), además de `ADMIN OPTION` sobre `turnosbahia_migrator` sin `INHERIT` ni `SET`. Por ello, `turnosbahia_migrator` no puede declarar directamente `REFERENCES auth.users(id)` en `public.profiles`.
-- **Decisión (Opción A validada localmente):**
+- **Decisión (Opción A validada en local y Supabase Cloud):**
   1. La migración Drizzle `0001_profiles_and_rate_limits.sql` (ejecutada por `turnosbahia_migrator`) crea `public.profiles` con `id uuid PRIMARY KEY`, RLS (`FORCE ROW LEVEL SECURITY`), privilegios mínimos por columna y trigger anti-autoescalamiento, quedando `turnosbahia_migrator` como propietario definitivo.
   2. El script idempotente `supabase/bootstrap/01-profiles-auth-fk.sql` (ejecutado únicamente como `postgres` en bootstrap/deploy de BD, nunca en el runtime web) abre una única transacción `BEGIN ... COMMIT` que otorga temporalmente `GRANT turnosbahia_migrator TO postgres WITH INHERIT TRUE, SET FALSE`, crea `profiles_id_auth_users_fkey FOREIGN KEY (id) REFERENCES auth.users(id) ON DELETE RESTRICT` y revoca la membresía temporal mediante `REVOKE turnosbahia_migrator FROM postgres GRANTED BY postgres` antes del `COMMIT`. Ante cualquier error, el `ROLLBACK` atómico restaura los permisos automáticamente.
   3. Todas las demás tablas futuras de negocio referenciarán `public.profiles(id)` (propiedad de `turnosbahia_migrator`), acotando el enlace con `auth.users` exclusivamente a `public.profiles`.
 - **Alternativas descartadas:** Opción B (sin FK física a `auth.users`, no autorizada) y otorgar `postgres`/`BYPASSRLS` al rol migrador (viola `H-02`).
-- **Limitación documentada:** Verificada empíricamente en Supabase local/CI (PostgreSQL 17.12); **no se afirma compatibilidad con Supabase Cloud sin prueba directa previa al despliegue comercial**.
+- **Nota operativa Cloud (2026-12-26):** Verificada en `turnosbahia-prod` (`vwxurlhgmhvnieyqswnd`) con el pooler transaccional (`turnosbahia_app.<ref>`) y CA explícita (`DATABASE_CA_BASE64`). Mantener verificación TLS estricta (`rejectUnauthorized: true`) y renovar el certificado CA antes de su vencimiento.
 
 ---
 

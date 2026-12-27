@@ -232,7 +232,7 @@ Rechazar las demás transiciones. Comparar estado y versión al escribir. Una re
 
 - Toda notificación (alta de establecimiento al Admin, confirmación, cancelación, reprogramación, código de crédito, OTP por DNI y recordatorios `X` horas antes) se escribe en `notification_outbox` con `idempotency_key UNIQUE` y `scheduled_for`.
 - **Ventaja operativa:** Cero infraestructura de colas externa (sin Redis/BullMQ en MVP) y consistencia transaccional garantizada.
-- **Ejecución:** Un programador independiente del cron de Hobby invoca endpoints protegidos por CRON_SECRET. En local usar un ejecutor de prueba. Antes de Fase 2 validar un programador autorizado (por ejemplo Supabase Cron) con despacho cada minuto, expiración cada 5 y conciliación cada 10 minutos. Hasta entonces no prometer entrega real. Priorizar OTP y despachar tras commit sin esperar al siguiente ciclo cuando sea posible.
+- **Ejecución:** Un programador independiente del cron de Vercel Hobby (que solo admite 1 ejecución diaria y rechaza despliegues con frecuencia menor) invoca `POST /api/internal/cron/notifications` (cada 1 min) y `POST /api/internal/cron/plan-reductions` (diario) con `Authorization: Bearer CRON_SECRET`. **Recomendación evaluada (26/12/2026, pendiente de autorización):** **Supabase Cron (`pg_cron` + `pg_net` + Supabase Vault)**, disponible en Free y Pro a costo \$0, sin exponer `CRON_SECRET` en URLs y con trazabilidad en `cron.job_run_details` y `net._http_response`. Priorizar OTP y despachar tras commit sin esperar al siguiente ciclo cuando sea posible.
 - **Recuperación:** Reclamar lotes pendientes vencidos o abandonados con FOR UPDATE SKIP LOCKED, asignar token y plazo y confirmar TX. Antes del envío comprobar vigencia, versión y cancelación. Enviar fuera de TX con clave estable de Resend. Actualizar solo si coincide el token. Reintentar con espera exponencial hasta 5 veces dentro de la vigencia y de la ventana de idempotencia del proveedor (24 h). Si el resultado sigue incierto, revisar antes de reenviar. Exponer dead_letter saneado y alertar por antigüedad y cuota.
 - **WhatsApp:** Sin API paga en esta etapa; enlace gratuito `wa.me` opcional en el perfil público del profesional.
 
@@ -254,10 +254,21 @@ Rechazar las demás transiciones. Comparar estado y versión al escribir. Una re
 
 ---
 
-## 9. Proyección de costos operativos (sin WhatsApp API)
+## 9. Proyección de costos operativos (tarifas oficiales vigentes, USD/mes)
 
-Presupuesto orientativo en USD, sujeto a tarifas y consumo. Validación local sin costo fijo previsto. Para producción, Vercel Pro 20 y Supabase Pro 25 dan una base de 45. Resend Free limita a 100 correos diarios y 3.000 mensuales. Con Resend Pro de 20 la base asciende a 65. Verificar dominio, impuestos, transferencia, staging, monitoreo y programador por separado.
+**Supuestos explícitos de volumen por establecimiento activo promedio:** `150` turnos/mes (mezcla de Free, Pro e Ilimitado), `2,5` correos transaccionales por turno (confirmación + recordatorio + promedio de OTP/cancelaciones/altas) = **`375` emails/local/mes**, `~3 KB` de datos/índices por turno, `~15.000` solicitudes HTTP/local/mes y `~50 MB` de transferencia/local/mes. **Vercel Hobby** queda restringido por sus términos a validación no comercial; al iniciar operación comercial corresponde **Vercel Pro** (o hosting portable `standalone` equivalente).
 
-Ejemplo con 50 locales y 50 reservas mensuales por local, dos correos por turno implican 5.000 envíos, antes de OTP, altas y cancelaciones. Medir picos diarios, volumen mensual y antigüedad de cola. Alertar antes de agotar capacidad. Calcular el punto de equilibrio redondeando hacia arriba costos fijos divididos por margen neto promedio por local pago. Usar los aranceles de Producto y la cotización efectiva al cobrar.
+| Escala | Turnos/mes est. | Correos/mes est. | Vercel | Supabase | Resend | Dominio + Cron + Monitor | **Total sin WhatsApp** | WhatsApp opcional *(Ilimitado, ~25 % locales, 2 Utility/turno × USD 0,0260)* |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **10 locales** *(piloto comercial inicial)* | 1.500 | 3.750 *(~125/día)* | Pro: USD 20 *(Hobby \$0 solo no comercial)* | Pro: USD 25 *(Micro, backups diarios, sin pausa)* | Pro: USD 20 *(supera tope Free de 100/día y 3.000/mes)* | ~USD 2 *(dominio; `pg_cron`+monitor \$0)* | **~USD 67/mes** *(piloto no comercial con <=3 locales y <100 mails/día: ~USD 1/mes)* | +USD 20/mes *(750 msgs)* |
+| **50 locales** | 7.500 | 18.750 | Pro: USD 20 | Pro: USD 25 *(Micro, <500 MB DB)* | Pro: USD 20 *(50k incluidos)* | ~USD 2 | **~USD 67/mes** | +USD 98/mes *(3.750 msgs)* |
+| **100 locales** | 15.000 | 37.500 | Pro: USD 20 | Pro: USD 25 *(Micro; monitorear CPU pico)* | Pro: USD 20 *(50k incluidos)* | ~USD 2–10 *(monitor pago opcional)* | **~USD 67–75/mes** | +USD 195/mes *(7.500 msgs)* |
+| **500 locales** | 75.000 | 187.500 | Pro: USD 20–40 *(posible sobreconsumo CPU/egress)* | Pro + Compute Medium (~USD 25 + USD 50 = USD 75) + Storage/egress (~USD 10) | Scale/Pro 200k (~USD 90–145 o migración a SES ~USD 19) | ~USD 15 *(monitor/alertas + backup externo)* | **~USD 210–285/mes** | +USD 975/mes *(37.500 msgs; exige tope por local o tarifa adicional)* |
 
-Referencias para revalidar antes de contratar — [Vercel](https://vercel.com/pricing), [términos](https://vercel.com/legal/terms), [cron](https://vercel.com/docs/cron-jobs/usage-and-pricing), [Supabase](https://supabase.com/pricing), [Resend](https://resend.com/pricing) e [idempotencia](https://resend.com/docs/dashboard/emails/idempotency-keys).
+**Gatillos exactos de salida de planes gratuitos:**
+1. **Vercel Hobby → Vercel Pro (USD 20) o VPS `standalone`:** obligatorio **antes de cualquier uso comercial o marketing de negocio** (regla contractual de Vercel Hobby).
+2. **Supabase Free → Supabase Pro (USD 25):** obligatorio **antes de clientes reales** (evita auto-pausa a los 7 días de inactividad, habilita backups diarios de 7 días y sube a 8 GB DB / 250 GB egress).
+3. **Resend Free → Resend Pro (USD 20):** al superar **100 correos/día** o **3.000/mes** (~5–8 locales activos con confirmaciones, recordatorios y OTP).
+4. **WhatsApp Cloud API (post-MVP):** a `USD 0,0260` por mensaje Utility en Argentina, 2 mensajes en 300 turnos cuestan `USD 15,60`/local/mes; en Plan Ilimitado (`USD 35/mes`) solo es rentable con un tope mensual incluido por establecimiento o como adicional medido.
+
+Referencias oficiales — [Vercel Pricing](https://vercel.com/pricing), [Vercel Terms](https://vercel.com/legal/terms), [Vercel Cron](https://vercel.com/docs/cron-jobs/usage-and-pricing), [Supabase Pricing](https://supabase.com/pricing), [Resend Pricing](https://resend.com/pricing), [Resend Idempotency](https://resend.com/docs/dashboard/emails/idempotency-keys) y [Meta WhatsApp Cloud API Pricing](https://developers.facebook.com/docs/whatsapp/pricing).

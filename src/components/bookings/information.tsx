@@ -2,6 +2,7 @@ import Link from "next/link";
 import {Check,Plus,Store,UserRound} from "lucide-react";
 import {getRuntimeDb} from "@/db";
 import type {PlanCode} from "@/db/schema/plans";
+import {paymentConfig} from "@/modules/payments/config";
 import {listPlans} from "@/modules/subscriptions/plans.repo";
 
 const steps=[
@@ -26,7 +27,7 @@ const questions=[
 ];
 
 const benefits = {
-  free: ["Enlace propio para recibir reservas", "Servicios adicionales", "Soporte técnico por Gmail"],
+  free: ["Enlace propio para recibir reservas", "Servicios adicionales", "Soporte técnico por correo"],
   pro: ["Posicionamiento preferencial en el directorio", "Avisos por correo electrónico", "Soporte prioritario por correo"],
   unlimited: ["Ubicación destacada al inicio del directorio", "Avisos por correo electrónico", "Soporte prioritario",
     "Notificaciones por WhatsApp (próximamente)", "API para integrar el turnero en tu web (próximamente)"],
@@ -46,6 +47,7 @@ function referenceArs(code: PlanCode): number | null {
 
 export async function Information(){
   const catalog=await listPlans(getRuntimeDb());
+  const depositsLive=Boolean(paymentConfig());
   return <>
     <section className="tb-info" id="como-funciona" tabIndex={-1}>
       <h2>Cómo funciona</h2>
@@ -67,7 +69,10 @@ export async function Information(){
           const items=[
             limit===null?"Turnos ilimitados":limit+" turnos al mes",
             people===1?"1 profesional con agenda activa":`Múltiples profesionales, consultorios o canchas (${people} agendas incluidas)`,
-            ...(plan.depositsEnabled?["Cobro automático de señas con Mercado Pago","Saldo a favor por cancelaciones en plazo"]:[]),
+            ...(plan.depositsEnabled?[
+              depositsLive?"Cobro automático de señas con Mercado Pago":"Cobro automático de señas con Mercado Pago (próximamente)",
+              depositsLive?"Saldo a favor por cancelaciones en plazo":"Saldo a favor por cancelaciones en plazo (próximamente)",
+            ]:[]),
             ...benefits[code],
           ];
           const action=planActions[code];

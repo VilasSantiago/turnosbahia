@@ -12,7 +12,7 @@ export const metadata = { title: "Sumá tu negocio — Turnos Bahía" };
 
 const PLAN_HINTS: Record<string, string> = {
   free: "Plan Free (Gratis · 15 turnos mensuales)",
-  pro: "Plan Pro (USD 10/mes · 300 turnos mensuales y señas)",
+  pro: "Plan Pro (USD 10/mes · 300 turnos mensuales)",
   unlimited: "Plan Ilimitado (USD 35/mes · turnos ilimitados y hasta 5 agendas)",
 };
 

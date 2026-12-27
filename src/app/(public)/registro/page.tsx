@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 
 const PLAN_LABELS: Record<string, string> = {
   free: "Plan Free (Gratis · 15 turnos/mes)",
-  pro: "Plan Pro (USD 10/mes · 300 turnos y señas)",
+  pro: "Plan Pro (USD 10/mes · 300 turnos/mes)",
   unlimited: "Plan Ilimitado (USD 35/mes · turnos ilimitados y hasta 5 agendas)",
 };
 
