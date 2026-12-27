@@ -1,3 +1,4 @@
+import { Entry } from "@/components/metrics/entry";
 import Link from "next/link";
 import Form from "next/form";
 import { ArrowRight, CalendarCheck, CalendarDays, Clock3, MapPin, Search, SlidersHorizontal, Store } from "lucide-react";
@@ -101,6 +102,7 @@ export default async function HomePage({searchParams}:{searchParams:Promise<Quer
   };
   const url=(n:number)=>"/?"+new URLSearchParams({...f,fecha:date??"",page:String(n)})+"#resultados";
   return <Shell publicNav>
+    {process.env.SITE_METRICS_ENABLED==="1" && <Entry page="directory"/>}
     <section className="bh-hero tb-home">
       <div><h1><span className="sr-only">Turnos Bahía · </span>Reservá tu turno<br/><strong>en Bahía Blanca.</strong></h1>
         <p>Buscá un servicio cerca tuyo y elegí el horario que te quede cómodo. Sin crear una cuenta.</p>

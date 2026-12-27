@@ -43,6 +43,8 @@ Este documento formaliza los requisitos verificables y criterios de aceptación 
 ### 1.7 Notificaciones y administración
 - **RF-23 (Notificaciones por email vía Resend):** El sistema envía correos transaccionales (confirmación, cancelación, reprogramación, emisión de código de crédito, OTP por DNI, aviso de alta de establecimiento al Admin y recordatorios `X` horas antes del turno) mediante una cola *outbox* con reintentos.
 - **RF-24 (Panel Admin):** El administrador puede listar y aprobar/rechazar/suspender establecimientos, gestionar categorías, asignar/cambiar el plan de cada establecimiento (`Free`, `Pro`, `Ilimitado`), consultar métricas generales y auditar acciones críticas. Las reducciones de plan siguen la [política P2](PRODUCT.md#32-p2-reducción-de-plan). El dueño elige la agenda que conserva cuando el nuevo límite lo exige.
+- **RF-25 (Suscripción mensual por local, laboratorio).** Solo un administrador AAL2 publica el importe ARS versionado. El titular de un local aprobado acepta expresamente la renovación. Solo una cuota aprobada y verificada habilita cada período. Un retorno, una preautorización o un evento repetido jamás amplían el período. Al cancelar se conserva lo abonado. Si no se confirma una renovación, aplicar P2 al vencimiento. Ver ADR-025.
+- **RF-26 (Métricas administrativas).** Un administrador con MFA puede consultar tráfico agregado por origen y destino, altas y estado de negocios, reparto de planes, actividad de agendas y valor económico reservado, separado de cuotas de la plataforma y gastos manuales en ARS o USD. Períodos comparables en hora argentina. El informe excluye datos personales de clientes y distingue las simulaciones del dinero real.
 
 ---
 

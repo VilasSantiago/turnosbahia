@@ -106,7 +106,7 @@ Plan de ejecución incremental por verticales verificables. **No se avanza de fa
 
 ## Interfaz pública, calendario y piloto privado
 
-**Piloto privado desplegado el 26/12/2026 (`ae289fd`) en `https://turnosbahia-rho.vercel.app` (protegido por HTTP Basic Auth, sin monetización ni cobros reales).** Incluye directorio con sugerencia de barrio, calendario mensual, planes comerciales (`0022`), logo oficial, páginas legales base (`/privacidad`, `/terminos`), descarga `.ics`, QR del local y barra de cupo. **En curso (`BLOCKED_EXTERNAL`):** configuración de dominio/Resend, SMTP de Supabase Auth, autorización de programador (`pg_cron` + `pg_net`), enrolamiento MFA del administrador, validación funcional privada (Etapa 5) y auditoría independiente de Codex antes de considerar lanzamiento público.
+**Piloto privado desplegado el 26/12/2026 (`ae289fd`) en `https://turnosbahia-rho.vercel.app` (protegido por HTTP Basic Auth, sin monetización ni cobros reales).** Incluye directorio con sugerencia de barrio, calendario mensual, planes comerciales (`0022`), logo oficial, páginas legales base (`/privacidad`, `/terminos`), descarga `.ics`, QR del local y barra de cupo. **En curso (`BLOCKED_EXTERNAL`):** configuración de dominio/Resend, SMTP de Supabase Auth, ejecución pendiente del programador aprobado (`pg_cron` + `pg_net`), MFA principal y respaldo ya verificados, validación funcional privada (Etapa 5) y auditoría de Gemini sobre las correcciones y las suscripciones locales (ADR-025). La venta pública requiere resolver los pendientes de PILOT.md.
 
 ## Post-MVP (Iteraciones futuras)
 1. **UI multi-profesional completa en Plan Ilimitado:** Alta y gestión de múltiples profesionales/sillas y cuentas `staff` desde el panel *(modelo de BD ya listo desde Fase 2)*.

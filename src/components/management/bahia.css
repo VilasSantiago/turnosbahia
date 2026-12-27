@@ -20,10 +20,6 @@
   color-scheme: dark;
 }
 
-@media (prefers-color-scheme: dark) {
-  .bahia:not([data-theme]) { color-scheme: dark; }
-}
-
 .bahia {
   --bg: light-dark(#f5f8ff, #08152d);
   --surface: light-dark(#fff, #102342);
@@ -43,9 +39,6 @@
   --success: light-dark(#096448, #77e4bd);
 }
 .bahia[data-theme="dark"] { --day: none; --night: block; }
-@media (prefers-color-scheme: dark) {
-  .bahia:not([data-theme]) { --day: none; --night: block; }
-}
 .bahia .bh-day { display: var(--day); }
 .bahia .bh-night { display: var(--night); }
 .bahia :focus-visible { outline: 3px solid var(--blue); outline-offset: 4px; }

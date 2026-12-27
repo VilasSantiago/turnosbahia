@@ -1,8 +1,6 @@
 import { ImageResponse } from "next/og";
 
-export const alt = "Turnos Bahía — Reservá tu turno online en Bahía Blanca";
-export const size = { width: 1200, height: 630 };
-export const contentType = "image/png";
+import { socialSize } from "@/lib/seo";
 
 export default function OpenGraphImage() {
   return new ImageResponse(
@@ -70,7 +68,7 @@ export default function OpenGraphImage() {
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
-          {["Agenda en tiempo real", "Sin crear cuenta", "Recordatorios por correo"].map(
+          {["Agenda en tiempo real", "Sin crear cuenta", "Horarios disponibles"].map(
             (label) => (
               <div
                 key={label}
@@ -91,6 +89,6 @@ export default function OpenGraphImage() {
         </div>
       </div>
     ),
-    { ...size },
+    socialSize,
   );
 }

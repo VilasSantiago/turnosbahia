@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { BackLink, Shell } from "@/components/management/bahia";
 
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "Términos y condiciones — Turnos Bahía",
   description:
@@ -44,12 +46,14 @@ export default function TermsPage() {
           <h2>3. Alta de establecimientos y planes comerciales</h2>
           <p>
             Todo establecimiento nuevo requiere revisión y aprobación previa antes de figurar en el directorio público.
-            Los negocios aprobados inician en el plan Free y pueden solicitar el cambio a los planes Pro o Ilimitado
+            Los negocios aprobados inician en el plan Free y pueden consultar los planes Pro e Ilimitado
             conforme a los <Link href="/#aranceles">aranceles vigentes</Link>.
           </p>
           <p>
-            Los aranceles expresados en dólares se abonan en pesos argentinos al tipo de cambio del día de pago. La
-            plataforma no realiza débitos automáticos sin autorización expresa.
+            Durante el piloto no se realizan cobros. Los precios en dólares son de referencia.
+            Al habilitarse la contratación, el titular deberá aceptar el importe en pesos argentinos y la renovación
+            automática mensual. Cada período se habilitará al confirmarse el pago. Cancelar la renovación desde
+            Mis establecimientos detendrá los débitos futuros y conservará el período abonado.
           </p>
         </section>
 

@@ -1,3 +1,4 @@
+import { Entry } from "@/components/metrics/entry";
 import { cache } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -5,7 +6,7 @@ import { Clock3, MapPin, MessageCircle } from "lucide-react";
 import { Shell, BackLink } from "@/components/management/bahia";
 import { Reservation, type Query } from "@/components/bookings/reservation";
 import { getRuntimeDb } from "@/db";
-import { buildShopMetaDescription } from "@/lib/seo";
+import { buildShopMetaDescription, resolvePublicOrigin, socialImages } from "@/lib/seo";
 import { profile } from "@/modules/bookings/repo";
 
 export const dynamic="force-dynamic";
@@ -27,10 +28,16 @@ export async function generateMetadata({
   }
   const title = `${shop.name} · ${shop.category} — Turnos Bahía`;
   const description = buildShopMetaDescription(shop);
+  const origin = resolvePublicOrigin();
+  const images = socialImages(origin);
+  const canonical = origin ? new URL("/" + encodeURIComponent(shop.slug), origin).href : undefined;
   return {
     title,
     description,
+    alternates: { canonical },
     openGraph: {
+      images,
+      url: canonical,
       type: "website",
       locale: "es_AR",
       siteName: "Turnos Bahía",
@@ -38,6 +45,7 @@ export async function generateMetadata({
       description,
     },
     twitter: {
+      images,
       card: "summary_large_image",
       title,
       description,
@@ -51,6 +59,7 @@ export default async function PublicShop({params,searchParams}:{params:Promise<{
   const phone=shop.whatsapp?.replace(/\D/g,"");
   const people=[...new Map(shop.offers.map(o=>[o.professional,o])).values()];
   return <Shell publicNav>
+    {process.env.SITE_METRICS_ENABLED==="1" && <Entry page="profile"/>}
     <BackLink href="/">Todos los locales</BackLink>
     <div className="bh-stack">
       <section className="bh-card bh-stack">

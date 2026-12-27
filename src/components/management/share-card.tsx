@@ -1,5 +1,6 @@
 "use client";
 
+import { campaignLink } from "@/modules/metrics/source";
 import { useState } from "react";
 import { Check, Copy, Download, QrCode } from "lucide-react";
 
@@ -18,7 +19,7 @@ export function ShareCard({
 
   async function copyLink() {
     try {
-      await navigator.clipboard.writeText(publicUrl);
+      await navigator.clipboard.writeText(campaignLink(publicUrl,"link"));
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2500);
     } catch {

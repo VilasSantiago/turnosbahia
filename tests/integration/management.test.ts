@@ -15,6 +15,10 @@ import {
 import {
   adminOverview, applyDueReductions, applyReduction, chooseAgenda, manageCategory, moderate, setPlan,
 } from "@/modules/establishments/management.repo";
+import { saveCost,voidCost } from "@/modules/metrics/expense.repo";
+import { businesses } from "@/modules/metrics/businesses.repo";
+import { reportRange } from "@/modules/metrics/summary";
+import { catalog, current, link, publish, settle, start } from "@/modules/subscriptions/billing.repo";
 import { loadWorkspace, mutateCatalog } from "@/modules/catalog/repo";
 import { ensureProfileForUser } from "@/modules/identity/profiles.repo";
 import type { AccountIdentity } from "@/modules/identity/rbac";
@@ -268,5 +272,109 @@ describe("Fase 2.5 · administración y P2", () => {
       and action='system.plan.reduced'`).toHaveLength(1);
     await expect(createProfessionalForEstablishment(db, { actor: owner, establishmentId: first.establishmentId,
       input: { displayName: "Sol" } })).rejects.toThrow();
+  });
+
+  it("limita las métricas al administrador con MFA y clasifica el local según su plan vigente",async()=>{
+    const period=reportRange("7");
+    await expect(businesses(db,owner,period)).rejects.toThrow();
+    await expect(businesses(db,{...admin,aal:"aal1"},period)).rejects.toThrow();
+    const before=await businesses(db,admin,period);
+    const shop=await createEstablishmentWithOwner(db,{actor:owner,input:input()});
+    const current=await row(shop.slug);
+    await moderate(db,admin,{establishmentId:String(shop.establishmentId),version:current.version,from:current.status,to:"approved"});
+    const after=await businesses(db,admin,period);
+    expect(after.network.approved).toBe(before.network.approved+1);
+    expect(after.network.free).toBe(before.network.free+1);
+    expect(JSON.stringify(after)).not.toContain(shop.slug);
+  });
+
+  it("métricas · RLS, incremento concurrente, gastos idempotentes, cotización y anulación",async()=>{
+    const period=reportRange("7");
+    const before=await businesses(db,admin,period);
+    expect(before.metrics).toBeTruthy();
+    await expect(app`select * from private.site_entries`).rejects.toThrow();
+    await expect(app`select * from private.operating_expenses`).rejects.toThrow();
+    await expect(app`select private.platform_metrics(current_date,7,0)`).rejects.toThrow();
+    await expect(runWithActorContext(db,owner,tx=>tx.execute(sql`select private.platform_metrics(current_date,7,0)`))).rejects.toThrow();
+    await expect(app`select private.record_site_entry('arbitrary','directory')`).rejects.toThrow();
+    const hit=()=>app`select private.record_site_entry('instagram','directory')`;
+    await Promise.all([hit(),hit(),hit()]);
+    const cost={id:randomUUID(),day:period.end,category:"hosting" as const,currency:"USD" as const,cents:250,rate:120050};
+    await expect(saveCost(db,owner,cost)).rejects.toThrow();
+    await expect(saveCost(db,{...admin,aal:"aal1"},cost)).rejects.toThrow();
+    await saveCost(db,admin,cost);
+    await expect(saveCost(db,admin,cost)).rejects.toThrow();
+    const after=await businesses(db,admin,period);
+    const visits=(m:typeof before)=>m.metrics!.traffic.filter(r=>r.channel==="instagram" && r.landing==="directory")
+      .reduce((total,r)=>total+r.hits,0);
+    expect(visits(after)-visits(before)).toBe(3);
+    expect(after.metrics!.usd-before.metrics!.usd).toBe(250);
+    if(before.metrics!.converted!==null)expect(after.metrics!.converted).toBe(before.metrics!.converted+300125);
+    const second={...cost,id:randomUUID(),currency:"ARS" as const,rate:null};
+    await saveCost(db,admin,second);
+    expect((await businesses(db,admin,period)).metrics!.ars-before.metrics!.ars).toBe(250);
+    await expect(voidCost(db,owner,cost.id)).rejects.toThrow();
+    await voidCost(db,admin,cost.id);
+    await voidCost(db,admin,second.id);
+    await expect(voidCost(db,admin,cost.id)).rejects.toThrow();
+    expect((await businesses(db,admin,period)).metrics!.expenseCount).toBe(before.metrics!.expenseCount);
+  });
+
+  it("suscripción local · consentimiento, aislamiento, pago concurrente y baja al cierre P2",async()=>{
+    const url=new URL(parseMigrationEnv(process.env).DATABASE_MIGRATION_URL);
+    if(!["localhost","127.0.0.1"].includes(url.hostname) || url.port!=="54322")throw new Error("Solo integración local");
+    const [existing]=await migrator`select 1 from private.billing_sandbox`;
+    if(existing)throw new Error("Usar una base de integración sin el laboratorio interactivo habilitado");
+    const [gate]=await migrator`insert into private.billing_sandbox values(true) on conflict do nothing returning enabled`;
+    if(!gate)throw new Error("El laboratorio ya está en uso");
+    try {
+      const shop=await createEstablishmentWithOwner(db,{actor:owner,input:input()});
+      const before=await row(shop.slug);
+      const id=String(shop.establishmentId);
+      const price={plan:"pro" as const,revision:(await catalog(db)).find(p=>p.plan==="pro")?.revision??null,ars:18000};
+      await expect(publish(db,owner,price)).rejects.toThrow();
+      await expect(publish(db,{...admin,aal:"aal1"},price)).rejects.toThrow();
+      await publish(db,admin,price);
+      const published=(await catalog(db)).find(p=>p.plan==="pro")!;
+      const choice={...published,shop:id,accept:"yes" as const};
+      await expect(start(db,owner,choice)).rejects.toThrow();
+      await moderate(db,admin,{establishmentId:id,version:before.version,from:before.status,to:"approved"});
+      await expect(start(db,other,choice)).rejects.toThrow();
+      await expect(start(db,owner,{...choice,ars:1})).rejects.toThrow();
+      await expect(start(db,owner,{...choice,revision:randomUUID()})).rejects.toThrow();
+      const ref=await start(db,owner,choice);
+      await expect(start(db,owner,choice)).rejects.toThrow();
+      expect(await current(db,other,id)).toBeNull();
+      const agreement=randomUUID();
+      await link(db,ref,agreement);
+      expect((await row(shop.slug)).plan).toBe("free");
+      await publish(db,admin,{...published,ars:20000});
+      const nextId=()=>String(BigInt("0x"+randomUUID().replaceAll("-","").slice(0,15)));
+      const debit=new Date(Date.now()-250).toISOString();
+      const bill={reference:ref,agreement,invoice:nextId(),payment:nextId(),ars:18000,debit,state:"paid" as const};
+      await expect(settle(db,{...bill,ars:20000})).rejects.toThrow();
+      await expect(settle(db,{...bill,agreement:randomUUID()})).rejects.toThrow();
+      const results=await Promise.all([settle(db,bill),settle(db,bill)]);
+      expect(results.sort()).toEqual(["duplicate","paid"]);
+      expect((await row(shop.slug)).plan).toBe("pro");
+      // Avanzar el reloj del contrato sintético un mes, sin esperar ni alterar el reloj de PostgreSQL.
+      await migrator`update private.billing_agreements set accepted_at=accepted_at-interval '1 month',
+        paid_until=now() where ref=${ref}`;
+      await migrator`update public.establishment_subscriptions set current_period_start=now()-interval '1 month',
+        current_period_end=now() where establishment_id=${id}`;
+      const renewal={...bill,invoice:nextId(),payment:nextId(),debit:new Date().toISOString()};
+      expect(await settle(db,renewal)).toBe("paid");
+      expect(await settle(db,bill)).toBe("duplicate");
+      await link(db,ref,agreement,true);
+      expect((await current(db,owner,id))?.state).toBe("cancelled");
+      const paid=await row(shop.slug);
+      expect(paid.plan).toBe("pro");
+      await migrator`update public.establishment_subscriptions set current_period_start=now()-interval '1 month',
+        current_period_end=now() where establishment_id=${id}`;
+      await applyReduction(db,admin,{establishmentId:id,requestId:paid.requestId!});
+      expect((await row(shop.slug)).plan).toBe("free");
+    } finally {
+      if(gate)await migrator`delete from private.billing_sandbox where enabled=true`;
+    }
   });
 });

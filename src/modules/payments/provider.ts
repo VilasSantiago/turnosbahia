@@ -99,6 +99,10 @@ export function provider(config:Config,send:typeof fetch=fetch){
 export type Gateway=ReturnType<typeof provider>;
 
 export async function authenticateEvent(request:Request,config:Config,now=Date.now()){
+  return signedEvent(request,config.webhookSecret,"payment",now);
+}
+
+export async function signedEvent(request:Request,secret:string,topic:"payment"|"subscription_authorized_payment",now:number){
   const signature=request.headers.get("x-signature")??"";
   const rid=request.headers.get("x-request-id")??"";
   const resources=new URL(request.url).searchParams.getAll("data.id");
@@ -108,7 +112,7 @@ export async function authenticateEvent(request:Request,config:Config,now=Date.n
   const ts=parts.find(v=>/^ts=(?:\d{10}|\d{13})$/.test(v))?.slice(3);
   const mac=parts.find(v=>/^v1=[0-9a-f]{64}$/i.test(v))?.slice(3);
   if(parts.length!==2||!ts||!mac||Math.abs(now-Number(ts)*(ts.length===10?1000:1))>300000||
-    !verifyHmacSha256(`id:${resource};request-id:${rid};ts:${ts};`,config.webhookSecret,mac))return null;
+    !verifyHmacSha256(`id:${resource};request-id:${rid};ts:${ts};`,secret,mac))return null;
   const reader=request.body?.getReader();
   if(!reader)return null;
   const chunks:Uint8Array[]=[];
@@ -121,7 +125,7 @@ export async function authenticateEvent(request:Request,config:Config,now=Date.n
     chunks.push(value);
   }
   const raw=Buffer.concat(chunks).toString();
-  const body=z.object({id,type:z.literal("payment"),live_mode:z.literal(false),user_id:id,data:z.object({id})})
+  const body=z.object({id,type:z.literal(topic),live_mode:z.literal(false),user_id:id,data:z.object({id})})
     .safeParse(await Promise.resolve().then(()=>JSON.parse(raw)).catch(()=>null)).data;
   if(!body||body.data.id!==resource)return null;
   // El cuerpo solo orienta la consulta. El pago se verifica siempre contra la API.

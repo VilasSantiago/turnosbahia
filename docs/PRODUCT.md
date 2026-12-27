@@ -47,9 +47,9 @@ Turnos Bahía monetiza **exclusivamente mediante suscripciones de planes pagos**
 | **Visibilidad en directorio** | Estándar | Preferencial | Destacada al inicio |
 | **WhatsApp automático y API para integrar el turnero** | No | No | Previstos, aún sin habilitar |
 | **Notificaciones por email (Resend)** | Sí (confirmación, cancelación y recordatorios) | Sí | Sí |
-| **Activación en MVP** | Automática tras aprobación Admin | Gestión manual por Admin (suscripción automática en post-MVP) | Gestión manual por Admin (suscripción automática en post-MVP) |
+| **Activación en MVP** | Automática tras aprobación Admin | Suscripción mensual tras pago confirmado (solo simulación local) | Suscripción mensual tras pago confirmado (solo simulación local) |
 
-**Aranceles aprobados el 24/12/2026.** La suscripción se expresa en USD por establecimiento y se pesifica al momento del pago. Para habilitar cobros falta definir fuente y redondeo de la cotización. Las señas siguen expresadas en ARS. Los servicios de pago y avisos externos permanecen deshabilitados en el entorno local. Las agendas de Ilimitado pueden representar profesionales, consultorios o canchas.
+**Aranceles aprobados el 24/12/2026.** El 27/12 el responsable definió USD 10 y USD 35 como referencias de Pro e Ilimitado. El administrador publica el valor mensual en ARS por local. El titular acepta el precio y la renovación antes de pagar. Los cambios de precio se aplican a nuevas contrataciones. Las señas siguen expresadas en ARS. Los servicios de pago y avisos externos permanecen deshabilitados en el entorno local. Las agendas de Ilimitado pueden representar profesionales, consultorios o canchas.
 
 **P1 ratificada el 22/12/2026.** Medir por creación en mes local. Online y manual consumen una unidad. Ausencia y cancelación del cliente la mantienen. La cancelación profesional antes del inicio y la expiración la liberan en el período original. Reprogramar conserva el consumo.
 
@@ -123,7 +123,7 @@ El 23/12/2026 el responsable difirió la revisión jurídica del apartado 4.3 y 
 
 ### Post-MVP (Iteraciones posteriores)
 - Interfaz completa multi-profesional en panel de Plan Ilimitado *(el esquema de BD y RLS soportan 1:N desde MVP 1A)*.
-- Cobro recurrente automático de suscripciones (Mercado Pago Preapproval).
+- Habilitación comercial del cobro recurrente con Mercado Pago tras la validación externa del circuito local de suscripciones.
 - API de integración del turnero en sitios externos del plan Ilimitado.
 - Panel de estadísticas avanzadas y reportes exportables.
 - Notificaciones automáticas por WhatsApp Cloud API en el plan Ilimitado, sujetas a aprobación del proveedor y sus costos.

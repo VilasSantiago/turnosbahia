@@ -1,4 +1,7 @@
 import { ArrowLeft, ArrowRight, Check, ListFilter, Search, Tags } from "lucide-react";
+import { PublishPrices } from "@/components/management/billing";
+import { billingConfig } from "@/modules/subscriptions/billing";
+import { catalog } from "@/modules/subscriptions/billing.repo";
 import Link from "next/link";
 import { BackLink, formatDate, planNames, Shell, statuses } from "@/components/management/bahia";
 import { MutationForm, PlanControl, Submit } from "@/components/management/forms";
@@ -18,7 +21,7 @@ function Plan({ shop }: { shop: Shop }) {
   if (shop.subscriptionStatus !== "active") return <p>Suscripción inactiva.</p>;
   if (shop.nextPlan && shop.periodEnd && shop.requestId) return <>
     <p className="bh-note">
-      Reducción pendiente a {planNames[shop.nextPlan]} · Cierre del período el {formatDate(shop.periodEnd)} (hora argentina).
+      Reducción pendiente a {planNames[shop.nextPlan]} si no hay renovación · Cierre del período el {formatDate(shop.periodEnd)} (hora argentina).
       {shop.activeCount > 1 && !shop.retained && " Falta que el titular elija una agenda."}
     </p>
     <MutationForm action={finishReduction}>
@@ -89,6 +92,7 @@ export default async function AdminEstablishments({ searchParams }: {
       <h1>Establecimientos</h1>
       <Link className="bh-button bh-secondary" href="/admin/categorias"><Tags size={18} aria-hidden="true"/>Categorías</Link>
     </div>
+    {billingConfig() && <PublishPrices prices={await catalog(getRuntimeDb())}/>}
     <nav className="bh-stats" aria-label="Totales por estado">
       <Link href={url()} aria-current={!status ? "page" : undefined}>
         Todos<strong>{totals.reduce((sum, group) => sum + group.count, 0)}</strong>

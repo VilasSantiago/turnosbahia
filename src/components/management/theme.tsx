@@ -19,9 +19,8 @@ export function Theme({children,brand,account,publicNav=false}:{
   const home=usePathname()==="/";
   const [open,setOpen]=useState(false);
   const menu=useRef<HTMLButtonElement>(null);
-  const toggle=<button type="button" className="bh-theme" aria-label="Cambiar tema claro u oscuro" onClick={()=>{
-    const dark=theme?theme==="dark":window.matchMedia("(prefers-color-scheme: dark)").matches;
-    const next=dark?"light":"dark";
+  const toggle=<button type="button" className="bh-theme" aria-label="Cambiar tema claro u oscuro" aria-pressed={theme==="dark"} onClick={()=>{
+    const next=theme==="dark"?"light":"dark";
     if(document.startViewTransition && !window.matchMedia("(prefers-reduced-motion: reduce)").matches){
       document.startViewTransition(()=>flushSync(()=>choose(next)));
     }else choose(next);

@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { BackLink, Shell } from "@/components/management/bahia";
 
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "Política de privacidad — Turnos Bahía",
   description:
@@ -38,6 +40,12 @@ export default function PrivacyPage() {
             Nunca mostramos el historial de reservas ingresando únicamente un DNI. El acceso en{" "}
             <Link href="/mi-turno">Mis turnos</Link> exige verificar tu correo mediante un código temporal de un solo uso
             (OTP) y opera sobre sesiones protegidas con cookies <code>HttpOnly</code>.
+          </p>
+          <p>
+            Cuando la medición está habilitada, contamos entradas al directorio, a perfiles públicos y al registro.
+            El navegador clasifica el origen por sitio de referencia o etiqueta del enlace. Estos contadores solo
+            guardan día, canal y tipo de página. No incluyen la URL, búsquedas, IP ni identificadores personales.
+            No usamos cookies de analítica. Respetamos las señales de privacidad DNT y GPC.
           </p>
           <p>
             Los datos sensibles de identificación y las notificaciones en cola se resguardan mediante controles de

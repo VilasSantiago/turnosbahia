@@ -274,6 +274,9 @@ export class RuntimeEnvValidationError extends Error {
 export function parseRuntimeEnv(
   rawEnv: Record<string, string | undefined>,
 ): RuntimeEnv {
+  if (rawEnv.LOCAL_BILLING_SANDBOX==="1" && (rawEnv.NODE_ENV==="production" || rawEnv.VERCEL || rawEnv.PILOT_PASSWORD)) {
+    throw new RuntimeEnvValidationError(["LOCAL_BILLING_SANDBOX"],"Las suscripciones de prueba solo se permiten en local.");
+  }
   const publishableRaw = rawEnv.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim();
   const anonRaw = rawEnv.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
 

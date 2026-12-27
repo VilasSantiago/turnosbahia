@@ -1,3 +1,4 @@
+import { Entry } from "@/components/metrics/entry";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -19,7 +20,7 @@ const PLAN_LABELS: Record<string, string> = {
 
 export default async function RegisterPage({searchParams}:{searchParams:Promise<{negocio?:string;plan?:string}>}) {
   const params = await searchParams;
-  const plan = params.plan && params.plan in PLAN_LABELS ? params.plan : undefined;
+  const plan = params.plan && Object.hasOwn(PLAN_LABELS, params.plan) ? params.plan : undefined;
   const user = await getServerSessionUser();
   if (user) {
     if (params.negocio === "1") {
@@ -50,10 +51,11 @@ export default async function RegisterPage({searchParams}:{searchParams:Promise<
     >
       {plan && (
         <p className="rounded-md border border-primary/30 bg-secondary px-4 py-3 text-sm text-foreground">
-          Elegiste <strong>{PLAN_LABELS[plan]}</strong>. Al aprobarse tu negocio comenzás en Free y el equipo activa el plan solicitado.
+          Elegiste <strong>{PLAN_LABELS[plan]}</strong>. Al aprobarse tu negocio empezás gratis. Elegir un plan acá no inicia una suscripción.
         </p>
       )}
       <RegisterForm />
+      {process.env.SITE_METRICS_ENABLED==="1" && <Entry page="registration"/>}
     </AuthShell>
   );
 }

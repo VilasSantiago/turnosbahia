@@ -1,6 +1,7 @@
 import {
   Activity,
   ArrowLeft,
+  ChartNoAxesCombined,
   KeyRound,
   LogOut,
   ShieldAlert,
@@ -120,9 +121,14 @@ export default async function AdminPage() {
               {actor.aal.toUpperCase()}
             </span>
           </p>
-          <Link href="/admin/establecimientos" className="inline-flex min-h-11 items-center rounded-xl bg-[#2454EE] px-5 font-semibold text-white hover:underline">
-            Gestionar establecimientos
-          </Link>
+          <div className="flex flex-wrap gap-3">
+            <Link href="/admin/metricas" prefetch={false} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#2454EE] px-5 font-semibold text-white hover:underline">
+              <ChartNoAxesCombined aria-hidden="true" size={19}/> Ver métricas
+            </Link>
+            <Link href="/admin/establecimientos" className="inline-flex min-h-11 items-center rounded-xl bg-[#2454EE] px-5 font-semibold text-white hover:underline">
+              Gestionar establecimientos
+            </Link>
+          </div>
         </section>
 
         <section

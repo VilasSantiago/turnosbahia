@@ -1,3 +1,6 @@
+import { businesses } from "@/modules/metrics/businesses.repo";
+import { reportRange } from "@/modules/metrics/summary";
+import { aggregate } from "@/modules/metrics/aggregate";
 import { randomUUID, randomInt } from "node:crypto";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
@@ -153,6 +156,9 @@ describe("Fase 4 · agenda y cupo", () => {
 
   it("serializa cien intentos, reconoce el reintento y aísla los contactos y las notas",async()=>{
     const slot=(await options())[0]!;
+    const range=reportRange("7");
+    const volume=async()=>aggregate((await businesses(db,admin,range)).metrics!,range).now;
+    const initial=await volume();
     const requests=Array.from({length:100},()=>({...slot,requestId:randomUUID()}));
     const race=await barrier("tb:quota:"+a.establishmentId,requests.map(r=>()=>reserve(db,null,r)),10);
     const index=race.findIndex(r=>r.status==="fulfilled");
@@ -161,6 +167,10 @@ describe("Fase 4 · agenda y cupo", () => {
     const request=requests[index]!;
     const again=await reserve(db,null,request);
     expect(again.replayed).toBe(true);
+    const final=await volume();
+    expect(final.confirmed-initial.confirmed).toBe(1);
+    expect(final.gross-initial.gross).toBeCloseTo(5200.30,2);
+    expect(JSON.stringify(final)).not.toContain(request.email);
     await expect(reserve(db,null,{...request,name:"Otra persona"})).rejects.toThrow();
     expect(await read(owner)).toHaveLength(1);
     expect(await read(staff)).toHaveLength(1);
@@ -205,7 +215,10 @@ describe("Fase 4 · agenda y cupo", () => {
       expect((await post({...slot,manual:true})).status).toBe(403);
       const form=await fetch(origin+"/"+a.slug+"?oferta="+slot.service+"."+slot.professional+"&fecha="+slot.date);
       expect(form.status).toBe(200);
-      expect(await form.text()).toContain("Elegí el horario");
+      const html=await form.text();
+      expect(html).toContain("Elegí el horario");
+      expect(html).toContain(`rel="canonical" href="${origin}/${a.slug}"`);
+      expect(html).toContain(`property="og:image" content="${origin}/api/og"`);
       const requests=Array.from({length:10},()=>({...slot,requestId:randomUUID(),dni:String(randomInt(30000000,40000000))}));
       const results=await Promise.all(requests.map(data=>post(data)));
       expect(results.filter(r=>r.status===201)).toHaveLength(1);

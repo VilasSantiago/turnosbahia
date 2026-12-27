@@ -30,6 +30,7 @@ export default defineConfig({
           environment: "node",
           include: [
             "tests/integration/db-foundation.test.ts",
+            "tests/integration/cron-bootstrap.test.ts",
             "tests/integration/profiles-and-rate-limit.test.ts",
             "tests/integration/recovery-authorizations.test.ts",
             "tests/integration/proxy-session-refresh.test.ts",

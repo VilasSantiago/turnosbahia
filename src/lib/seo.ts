@@ -38,6 +38,17 @@ export function resolvePublicOrigin(
   }
 }
 
+export const socialSize = { width: 1200, height: 630 };
+
+export function socialImages(origin: string | null) {
+  if (!origin) return undefined;
+  return [{
+    url: new URL("/api/og", origin).href,
+    ...socialSize,
+    alt: "Turnos Bahía — Reservá tu turno online en Bahía Blanca",
+  }];
+}
+
 export function buildShopMetaDescription(shop: {
   name: string;
   category: string;
@@ -48,7 +59,6 @@ export function buildShopMetaDescription(shop: {
   const location = [shop.area, shop.city].filter(Boolean).join(", ");
   const fallback = `Reservá tu turno online en ${shop.name} (${shop.category}) en ${location}.`;
   const clean = shop.description?.replace(/\s+/g, " ").trim();
-  if (!clean) return fallback;
-  const combined = `${clean} · ${location}.`;
+  const combined = clean ? `${clean} · ${location}.` : fallback;
   return combined.length <= 160 ? combined : `${combined.slice(0, 157).trimEnd()}…`;
 }

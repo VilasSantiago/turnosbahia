@@ -77,3 +77,25 @@ test("la sugerencia de barrio usa GPS sintético y espera confirmación antes de
   await page.emulateMedia({reducedMotion:"reduce"});
   await expect(page.locator("html")).toHaveCSS("scroll-behavior","auto");
 });
+
+test("inicio claro, cambio manual y metadatos del dominio de ejecución",async({page,request,baseURL})=>{
+  await page.emulateMedia({colorScheme:"dark",reducedMotion:"reduce"});
+  await page.goto("/terminos",{waitUntil:"networkidle"});
+  await expect(page.locator("html")).toHaveCSS("color-scheme","light");
+  const button=page.getByRole("button",{name:"Cambiar tema claro u oscuro"});
+  await button.click();
+  await expect(page.locator("html")).toHaveCSS("color-scheme","dark");
+  await page.getByRole("link",{name:"Ver Política de privacidad"}).click();
+  await expect(page.locator("html")).toHaveCSS("color-scheme","dark");
+  await page.reload();
+  await expect(page.locator("html")).toHaveCSS("color-scheme","light");
+  for(const path of ["/privacidad","/terminos","/login","/registro"]){
+    const text=await (await request.get(path)).text();
+    expect(text).toContain(new URL("/api/og",baseURL).href);
+  }
+  const png=await request.get("/api/og");
+  expect(png.headers()["content-type"]).toContain("image/png");
+  expect((await png.body()).readUInt32BE(16)).toBe(1200);
+  const shop=await request.get("/opengraph-image");
+  expect(shop.headers()["content-type"]).toContain("text/html");
+});

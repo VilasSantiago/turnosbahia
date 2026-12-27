@@ -422,6 +422,20 @@ test.describe("Fase 2.2 — MFA TOTP administrativo obligatorio, RBAC y auditor�
       finally { await owner.close(); }
     });
 
+    await test.step("Métricas de la plataforma con MFA",async()=>{
+      await page.getByRole("link",{name:"Ver métricas"}).click();
+      await expect(page.getByRole("heading",{name:"Distribución de planes"})).toBeVisible();
+      await page.getByRole("link",{name:"7 días",exact:true}).click();
+      await expect(page).toHaveURL(/metricas\?dias=7$/);
+      await page.getByText("Ver datos por día",{exact:true}).click();
+      await expect(page.locator(".mt-scroll tbody tr")).toHaveCount(7);
+      await expect(page.locator(".mt-board")).not.toContainText(email);
+      await expect(page.getByRole("heading",{name:"Ingresos por suscripciones"})).toBeVisible();
+      expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+      await page.getByRole("link",{name:"Administración",exact:true}).click();
+      await expect(page).toHaveURL(/\/admin$/);
+    });
+
     // 7. MEDIUM-02: recuperación real de contraseña por correo con MFA activo preservando ADR-015 y MFA
     await page.getByRole("button", { name: "Cerrar sesión" }).click();
     await expect(page).toHaveURL(/\/login/);

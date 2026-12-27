@@ -1,3 +1,6 @@
+import { Subscription } from "@/components/management/billing";
+import { billingConfig } from "@/modules/subscriptions/billing";
+import { catalog, current } from "@/modules/subscriptions/billing.repo";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Plus, Store } from "lucide-react";
@@ -17,11 +20,13 @@ export default async function MyShopsPage({searchParams}:{searchParams:Promise<{
   if (actor.platformRole !== "user") redirect("/cuenta");
   const db = getRuntimeDb();
   const shops = await listMyEstablishments(db, actor);
+  const prices=billingConfig() ? await catalog(db) : null;
   const rows = await Promise.all(shops.map(async shop => {
     const agendas = shop.requestId && shop.role === "owner"
       ? (await listEstablishmentProfessionals(db, { ...actor, establishmentId: shop.establishmentId })).filter(a => a.isActive)
       : [];
-    return { shop, agendas };
+    const contract=prices && shop.role==="owner" ? await current(db,actor,String(shop.establishmentId)) : null;
+    return { shop, agendas, contract };
   }));
   return <Shell>
     <BackLink href="/cuenta">Mi cuenta</BackLink>
@@ -37,7 +42,7 @@ export default async function MyShopsPage({searchParams}:{searchParams:Promise<{
         <h2><Store aria-hidden="true"/>Todavía no tenés establecimientos</h2>
         <p>Sumá tu negocio para solicitar la aprobación y crear tu primera agenda con el plan Free.</p>
       </section>}
-      {rows.map(({ shop, agendas }) => <article className="bh-card bh-stack" key={shop.publicId}>
+      {rows.map(({ shop, agendas, contract }) => <article className="bh-card bh-stack" key={shop.publicId}>
         <div className="bh-between"><h2>{shop.name}</h2>
           <span className="bh-tag" data-status={shop.moderationStatus}>{statuses[shop.moderationStatus]}</span>
         </div>
@@ -46,9 +51,11 @@ export default async function MyShopsPage({searchParams}:{searchParams:Promise<{
           {shop.role === "owner" ? "Servicios y agenda" : "Mi agenda"}
         </Link>
         {shop.moderationStatus === "pending_review" && <p>Recibimos la solicitud. Tu establecimiento está en revisión.</p>}
+        {prices && shop.role==="owner" && (contract || (shop.moderationStatus==="approved" && shop.planCode==="free")) &&
+          <Subscription shop={String(shop.establishmentId)} prices={prices} contract={contract}/>}
         {shop.requestId && shop.periodEnd && shop.futurePlan && <>
           <hr/>
-          <h3>Cambio a {planNames[shop.futurePlan]} al cierre del período</h3>
+          <h3>{contract && contract.state!=="cancelled"?"Si no se confirma la renovación, cambio":"Cambio"} a {planNames[shop.futurePlan]} al cierre del período</h3>
           <p>{formatDate(shop.periodEnd)} (hora argentina). El cambio queda pendiente hasta cumplir las condiciones.</p>
           {agendas.length > 1 && <>
             <p>Las demás agendas conservarán sus turnos e historial y dejarán de aceptar reservas nuevas.</p>

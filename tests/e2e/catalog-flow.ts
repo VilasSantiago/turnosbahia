@@ -39,6 +39,9 @@ export async function exerciseCatalog(admin:Page, owner:Page, uid:string) {
 
   await owner.reload();
   await card.getByRole("link",{name:"Servicios y agenda"}).click();
+  await expect(owner.getByRole("heading",{name:"Prepará tu agenda"})).toBeVisible();
+  await expect(owner.getByRole("link",{name:"Asignar un servicio activo"})).toBeVisible();
+  await expect(owner.getByRole("link",{name:"Definir días y horarios"})).toBeVisible();
   await owner.getByText("Nuevo servicio",{exact:true}).click();
   const service=owner.locator("details").filter({hasText:"Nuevo servicio"});
   await service.getByLabel("Nombre del servicio").fill("Corte de prueba");

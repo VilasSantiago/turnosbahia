@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { ThemeProvider } from "@/components/management/theme-choice";
-import { resolvePublicOrigin } from "@/lib/seo";
+import { resolvePublicOrigin, socialImages } from "@/lib/seo";
 import "./globals.css";
 
 const defaultOrigin = resolvePublicOrigin();
+const images = socialImages(defaultOrigin);
 
 export const metadata: Metadata = {
   ...(defaultOrigin ? { metadataBase: new URL(defaultOrigin) } : {}),
@@ -12,6 +13,7 @@ export const metadata: Metadata = {
   description:
     "Plataforma de gestión y reserva de turnos en Bahía Blanca, Argentina.",
   openGraph: {
+    images,
     type: "website",
     locale: "es_AR",
     siteName: "Turnos Bahía",
@@ -20,6 +22,7 @@ export const metadata: Metadata = {
       "Reservá tu turno online con peluquerías, barberías, centros de estética y profesionales en Bahía Blanca.",
   },
   twitter: {
+    images,
     card: "summary_large_image",
     title: "Turnos Bahía",
     description:
@@ -31,7 +34,7 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: ReactNode }>) {
   return (
-    <html lang="es-AR" data-scroll-behavior="smooth">
+    <html lang="es-AR" data-theme="light" data-scroll-behavior="smooth">
       <body className="min-h-screen antialiased">
         <a
           href="#main-content"

@@ -1,3 +1,54 @@
+## Continuidad de producción y piloto privado · 27/12/2026
+
+**Dictamen de Codex — NO APROBADO PARA CIERRE.** 0 CRITICAL, 1 HIGH, 3 MEDIUM y 2 LOW. **Dejar pendiente la ejecución de `02-cron-jobs.sql`** hasta corregir y verificar el destino y la protección del Bearer. El piloto sigue privado, sin cobros. No se constató una filtración en producción.
+
+Gemini implementó `32afead` y `170fcba` sobre `ae289fd`. Antes del dictamen, `HEAD = main = origin/main = 170fcba`, árbol limpio, 21 archivos. El diff completo del árbol contra la base coincidió con el del rango. Sin cambios de dependencias, migraciones, políticas RLS ni proxy. Se revisaron los cambios de textos y planes, SEO, plantillas, pruebas, bootstrap y documentación. Se tomaron como informados el estado de Cloud, los dos factores del administrador y los Advisors. No se accedió a producción ni se ejecutaron tareas externas.
+
+### Hallazgos para corregir
+
+**PP-H01 · HIGH — El destino del Bearer puede cambiar después de instalar Cron.**
+
+- Evidencia. `supabase/bootstrap/02-cron-jobs.sql:28–44,60–69,78–87`. El bloque inicial acepta cualquier origen que coincida con `^https://[^/]+$`, incluso con usuario, consulta o fragmento. Ambos trabajos vuelven a leer la URL y la clave de Vault en cada ejecución sin repetir ninguna validación. Un cambio posterior a HTTP o a un host incorrecto llega directo a `net.http_post`.
+- Impacto. Un error al actualizar el dominio en Vault puede enviar el secreto de los dos workers en claro o a un tercero. El acceso a Vault restringe quién puede introducir el cambio. No se demostró acceso de visitantes a Vault.
+- Corrección. Validar el origen HTTPS canónico contra destinos expresamente autorizados en el momento de cada envío, sin credenciales, rutas, consultas ni fragmentos. Rechazar clave ausente, inválida o con caracteres de control. Otra opción es fijar el origen aprobado en cada trabajo y leer solo la clave en ejecución.
+- Aceptación. En una base aislada, probar ambas tareas con valores sintéticos, incluida rotación posterior a la instalación. Un origen ajeno, HTTP o inválido y una clave inválida deben provocar cero solicitudes y un error sin datos sensibles. El destino válido recibe solo el POST previsto.
+
+**PP-M01 · MEDIUM — La cola de pg_net queda fuera de la comprobación de permisos.**
+
+- Evidencia. Las líneas 20–21 y 60–87 evitan guardar el valor literal en `cron.job.command` o en la URL. Sin embargo, el encabezado ya descifrado se materializa en `net.http_request_queue.headers` hasta el envío. El script no verifica permisos efectivos sobre esa cola. [Supabase documenta la cola y los permisos predeterminados](https://supabase.com/docs/guides/database/extensions/pg_net#permissions). El esquema no se publica de forma predeterminada por Data API. No se verificaron las ACL efectivas del proyecto.
+- Impacto. Un rol SQL con lectura efectiva de la cola podría ver el Bearer. La garantía «nunca en texto plano» de `docs/PILOT.md` excede lo demostrado.
+- Corrección. Comprobar los privilegios efectivos antes de programar y detener la instalación si hay lectura no autorizada. Limitar permisos a los necesarios para operar sin afectar otros usos de la extensión. Documentar el tránsito por memoria y cola. Si se exige evitar un secreto reutilizable en cola, evaluar firma de corta vigencia por petición.
+- Aceptación. En aislamiento, verificar con un marcador ficticio que los roles web, portal, API y otros no autorizados carecen de lectura efectiva de los encabezados y que los trabajos funcionan. Verificar que no se registre el marcador en comandos, URL ni trazas.
+
+**PP-M02 · MEDIUM — El nuevo recurso Open Graph ocupa un enlace de negocio válido.**
+
+- Evidencia. En `170fcba`, `registrationSchema.safeParse` y `createEstablishmentSchema.safeParse` aceptan y conservan `opengraph-image` con nombre y categoría válidos. Como control, el primero rechaza `admin`. El standalone autenticado devuelve `200 image/png` para `/opengraph-image` por `src/app/opengraph-image.tsx`, antes de resolver `src/app/[slug]/page.tsx`.
+- Impacto. Un local con ese enlace dirigiría a una imagen en lugar de su agenda. No se creó un local ni se afirmó que exista uno afectado.
+- Corrección. Mover el recurso a un espacio ya reservado o reservar ese slug tanto al validar como en la restricción de base mediante migración aditiva, comprobando primero posibles colisiones.
+- Aceptación. Cubrir el alta con ese slug, la respuesta de la imagen y un perfil público normal en integración y E2E. Todo enlace aceptado debe resolver la agenda correspondiente.
+
+**PP-M03 · MEDIUM — El build portable fija localhost en las páginas legales.**
+
+- Evidencia. Compilar sin `APP_URL` produce el aviso de `metadataBase`. Iniciar el mismo artefacto con `APP_URL=https://piloto.example.test` y consultar con acceso válido. `/privacidad` y `/terminos` conservan `og:image=http://localhost:3000/opengraph-image?…`, mientras `/login` y `/registro` usan el origen de ejecución. `src/app/layout.tsx:7–11` deja la resolución a Next al prerenderizar sin origen.
+- Impacto. Las tarjetas de esas páginas apuntan al equipo del lector o del rastreador al distribuir el standalone. No afecta el control de acceso ni se comprobó en el despliegue Vercel.
+- Corrección. Resolver la metadata que necesita origen en ejecución para esas rutas o definir explícitamente una estrategia de build con origen público válido que conserve la compilación sin secretos.
+- Aceptación. Construir sin credenciales, iniciar con un dominio sintético y verificar que las URL de imágenes sociales de páginas estáticas y dinámicas no contengan loopback ni otro entorno.
+
+### Observaciones opcionales
+
+- **PP-L01 · LOW.** `docs/STATUS.md:12,150,157–168`, `docs/ROADMAP.md:109` y `docs/ARCHITECTURE.md:235` mezclan MFA ya completado con enrolamiento pendiente y autorización de Cron con ejecución pendiente. Además, retirar solo `PILOT_PASSWORD` en Vercel producción mantiene el bloqueo según `src/lib/seo.ts:16–24` y el standalone devolvió 503. Esta ambigüedad puede inducir una apertura fallida. Unificar el relevo y verificar que distinga aprobación, ejecución y futura apertura explícita, sin levantar la protección.
+- **PP-L02 · LOW.** `src/app/opengraph-image.tsx` anuncia recordatorios por correo y `src/components/bookings/information.tsx` mantiene avisos entre los beneficios mientras el transporte está desactivado. Pueden provocar expectativas incorrectas en pruebas. Aclarar que son prestaciones pendientes del piloto o usar texto neutro. Verificar la tarjeta y los planes con el transporte deshabilitado.
+
+### Validación independiente y límites
+
+- Copia aislada de `git archive 170fcba`, Node 24, dependencias locales ya instaladas, sin archivos de entorno ni credenciales. `git diff --check` del rango y del árbol, typecheck, lint y build standalone pasaron. Vitest local con dos workers dio **237/240**, incluidos **8/8** nuevos. Las tres fallas de `migrator.test.ts` se produjeron al crear el socket IPC de tsx (`listen EPERM`). Docker/Colima y PostgreSQL local no disponibles.
+- [CI existente de GitHub Actions para `170fcba`](https://github.com/VilasSantiago/turnosbahia/actions/runs/52061642801) finalizado en verde, **353/353**. Pasaron 240 unitarias, 73 de integración, 3 de garantías de Auth, 4 de recuperación y 33 E2E con Chromium. Se consultaron los resultados de ese commit sin lanzar otro workflow.
+- Standalone con secretos sintéticos y un contador local de conexiones. Para robots, sitemap y Open Graph se obtuvo 401 sin autenticación, 503 simulando Vercel sin clave y 200 con credencial válida. Con acceso, `Disallow: /`, cero entradas XML, PNG genérico 1200 × 630 y cero conexiones a PostgreSQL. Se observaron CSP, `private, no-store` y `noindex, nofollow` en respuestas autorizadas. En modo abierto local con BD indisponible, el sitemap devolvió las tres rutas base.
+- La página conserva `force-dynamic`, la consulta de perfil existente y la deduplicación por solicitud con `React.cache`. El layout solo conserva un origen de configuración. Sin indicios de caché privada global, cambios en autorización o debilitamiento de CSP o FORCE RLS en el diferencial. Las tres plantillas usan `ConfirmationURL` y la de cambio usa `NewEmail`. Validación estructural, sin envío ni renderizado por GoTrue Cloud.
+- Cron se evaluó estáticamente. El reemplazo por nombre en el mismo bloque evita duplicados en una reinstalación secuencial bajo el mismo rol, pero recrea los trabajos. Falta ensayar dos ejecuciones aisladas, verificar exactamente dos tareas con sus horarios, permisos, rotación y resultado HTTP real. Un encolado exitoso no implica entrega. El propio script prevé 503 para notificaciones mientras siga desactivado el transporte. No se ejecutó el SQL en Cloud. DNS, SMTP, Resend y pagos siguen fuera de alcance.
+
+---
+
 <!-- Formato para el auditor según AGENTS.md §2.4. Anteponer cada dictamen y conservar el historial.
 Fase, fecha, auditor, base y enlace a la entrega de STATUS.md.
 Dictamen, alcance e impacto revisados, pruebas con resultados y limitaciones.

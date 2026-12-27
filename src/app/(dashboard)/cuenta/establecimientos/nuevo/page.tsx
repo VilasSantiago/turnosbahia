@@ -35,7 +35,7 @@ export default async function NewShopPage({
       <p>Creá tu primera agenda en <strong>Bahía Blanca</strong>.</p></div>
       <Skyline/>
     </div>
-    {plan && <p className="bh-note">Plan de interés seleccionado: <strong>{PLAN_HINTS[plan]}</strong>. Al aprobar tu solicitud comenzás en Free y el equipo habilita el plan elegido sin débitos automáticos.</p>}
+    {plan && <p className="bh-note">Plan de interés seleccionado: <strong>{PLAN_HINTS[plan]}</strong>. Al aprobarse tu solicitud empezás en Free. El registro no genera débitos ni activa planes pagos.</p>}
     {manualPilotReview(getRuntimeEnv().EMAIL_TRANSPORT_MODE) &&
       <p className="bh-note">Piloto privado. Usá datos ficticios. Tu solicitud quedará pendiente de revisión manual. Consultá el estado en Mis establecimientos, sin avisos por correo.</p>}
     {categories.length ? <Registration owner={actor.fullName} host={new URL(getRuntimeEnv().APP_URL).host}

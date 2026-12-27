@@ -10,8 +10,10 @@ import {PaymentLink} from "@/components/management/payment-link";
 import {ShareCard} from "@/components/management/share-card";
 import { getRuntimeDb } from "@/db";
 import { getRuntimeEnv } from "@/lib/env";
+import { campaignLink } from "@/modules/metrics/source";
 import { buildQrSvg } from "@/lib/qr";
 import { utcToLocalParts } from "@/lib/time";
+import { offeredServices } from "@/modules/catalog/preview";
 import { loadWorkspace } from "@/modules/catalog/repo";
 import { TenantAccessError } from "@/modules/establishments/tenant-context";
 import { requireAuthenticatedActor } from "@/modules/identity/session";
@@ -44,11 +46,16 @@ export default async function WorkspacePage({params,searchParams}:{
   const tab=tabs.find(t=>t.value===param("vista")) ?? tabs[0]!;
   const url=(agenda:string,vista:string)=>`${base}/${local}?agenda=${agenda}&vista=${vista}`;
   const now=view.now;
-  const date=param("fecha") ?? utcToLocalParts(new Date(now),shop.timezone).date;
+  const today=utcToLocalParts(new Date(now),shop.timezone).date;
+  const date=param("fecha") ?? today;
+  const hasOffer=offeredServices(view).length>0;
+  const hasHours=view.weekly.length>0 || view.exceptions.some(e=>e.date>=today && !e.isClosed && e.ranges.length>0);
   const extra=query.extra ? [query.extra].flat() : [];
   const publicUrl=new URL("/"+shop.slug,getRuntimeEnv().APP_URL).toString();
   let qrSvg="";
-  if(owner){try{qrSvg=buildQrSvg(publicUrl,`Código QR de ${shop.name}`);}catch{qrSvg="";}}
+  if(owner){
+    const tagged=campaignLink(publicUrl,"qr");
+    try{qrSvg=buildQrSvg(new TextEncoder().encode(tagged).length<=106?tagged:publicUrl,`Código QR de ${shop.name}`);}catch{qrSvg="";}}
   const quota=view.quota;
   const quotaPct=quota && quota.cap?Math.min(100,Math.round((quota.used/quota.cap)*100)):0;
   const quotaNearLimit=!!(quota && quota.cap && quotaPct>=80);
@@ -59,6 +66,17 @@ export default async function WorkspacePage({params,searchParams}:{
     </div>
     <div className="bh-work">
       <aside className="bh-stack">
+        {owner && selected.isActive && (!hasOffer || !hasHours) && <section className="bh-card bh-stack">
+          <h2>Prepará tu agenda</h2>
+          <p>Para recibir reservas con {selected.displayName}, completá estos pasos.</p>
+          {!hasOffer && <Link className="bh-back" href={url(selected.publicId,"servicios")}>
+            Asignar un servicio activo
+          </Link>}
+          {!hasHours && <Link className="bh-back" href={url(selected.publicId,"horarios")}>
+            Definir días y horarios
+          </Link>}
+          <small>Después, revisá la disponibilidad antes de compartir tu enlace.</small>
+        </section>}
         {owner && quota && <section className="bh-card bh-stack">
           <div className="bh-between">
             <h2>Consumo del mes</h2>

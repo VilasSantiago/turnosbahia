@@ -1,94 +1,103 @@
--- ============================================================================
--- Programación automática de tareas en Supabase Cloud (pg_cron + pg_net + Vault)
--- Costo: $0 (disponible en Supabase Free y Pro).
---
--- Ejecutar EXCLUSIVAMENTE en Supabase SQL Editor (rol postgres) una vez cargados
--- en Supabase Dashboard -> Integrations -> Vault los dos secretos:
---   1. turnosbahia_app_url      -> https://turnosbahia-rho.vercel.app (sin barra final)
---   2. turnosbahia_cron_secret  -> valor exacto de CRON_SECRET configurado en Vercel
---
--- Garantías:
---   - Sin secretos hardcodeados en SQL ni en URLs.
---   - 100 % idempotente (reemplaza jobs previos con el mismo nombre).
---   - Usa Authorization: Bearer <CRON_SECRET> sobre HTTPS.
---   - Ambos endpoints ya están exceptuados de HTTP Basic Auth del piloto en src/lib/pilot.ts
---     conservando autenticación Bearer obligatoria en tiempo constante.
---   - Mientras EMAIL_TRANSPORT_MODE=disabled en Vercel, /api/internal/cron/notifications
---     responderá 503 fail-closed sin enviar correos.
--- ============================================================================
-
+-- Solo SQL Editor, como postgres y con autorización explícita del responsable.
+-- Preparar Vault: turnosbahia_app_url (origen exacto) y turnosbahia_cron_secret.
+-- Activar notificaciones por separado tras validar Resend y revisar la cola.
+-- pg_net materializa el encabezado en la cola hasta procesarlo. No imprimirlo.
+BEGIN;
+SET LOCAL search_path = pg_catalog;
 CREATE EXTENSION IF NOT EXISTS pg_cron WITH SCHEMA pg_catalog;
 CREATE EXTENSION IF NOT EXISTS pg_net WITH SCHEMA extensions;
 
-DO $$
-DECLARE
-  v_app_url text;
-  v_cron_secret text;
+DO $check$
 BEGIN
-  SELECT decrypted_secret INTO v_app_url
-  FROM vault.decrypted_secrets
-  WHERE name = 'turnosbahia_app_url'
-  LIMIT 1;
+  IF current_user <> 'postgres' OR EXISTS (
+    SELECT FROM pg_namespace WHERE nspname = 'turnosbahia_cron'
+      AND nspowner <> 'postgres'::regrole
+  ) THEN
+    RAISE EXCEPTION 'Se requiere postgres y un esquema de tareas bajo su propiedad.';
+  END IF;
+END $check$;
+CREATE SCHEMA IF NOT EXISTS turnosbahia_cron AUTHORIZATION postgres;
+REVOKE ALL ON SCHEMA turnosbahia_cron FROM PUBLIC;
 
-  SELECT decrypted_secret INTO v_cron_secret
-  FROM vault.decrypted_secrets
-  WHERE name = 'turnosbahia_cron_secret'
-  LIMIT 1;
-
-  IF v_app_url IS NULL OR v_app_url !~ '^https://[^/]+$' THEN
-    RAISE EXCEPTION 'Falta el secreto Vault turnosbahia_app_url con formato https://<dominio> (sin barra final).';
+-- No cambiar los permisos de otras integraciones. Fallar antes de leer Vault
+-- si un rol ordinario tiene acceso, incluso por herencia o por columna.
+CREATE OR REPLACE FUNCTION turnosbahia_cron.dispatch(task text)
+RETURNS bigint LANGUAGE plpgsql SECURITY INVOKER SET search_path = ''
+AS $function$
+DECLARE
+  origin text;
+  secret text;
+  request_id bigint;
+BEGIN
+  IF current_user <> 'postgres' OR task IS NULL OR task NOT IN
+     ('check', 'notifications', 'plan-reductions') THEN
+    RAISE EXCEPTION 'Tarea o rol no autorizado.';
+  END IF;
+  IF EXISTS (
+    SELECT FROM pg_roles r
+    WHERE NOT r.rolsuper AND r.rolname NOT IN ('postgres','supabase_admin')
+      AND (r.oid >= 16384 OR r.rolcanlogin)
+      AND has_schema_privilege(r.oid, 'net', 'USAGE')
+      AND (has_column_privilege(r.oid,'net.http_request_queue','headers','SELECT')
+        OR has_column_privilege(r.oid,'net.http_request_queue','url','UPDATE'))
+  ) THEN
+    RAISE EXCEPTION 'Revisar permisos efectivos de la cola de pg_net. No se programó ningún envío.';
   END IF;
 
-  IF v_cron_secret IS NULL OR length(trim(v_cron_secret)) < 32 THEN
-    RAISE EXCEPTION 'Falta el secreto Vault turnosbahia_cron_secret (>= 32 caracteres).';
+  SELECT decrypted_secret INTO STRICT origin FROM vault.decrypted_secrets
+    WHERE name = 'turnosbahia_app_url';
+  IF origin IS DISTINCT FROM 'https://turnosbahia-rho.vercel.app' THEN
+    RAISE EXCEPTION 'Origen de tareas no autorizado.';
   END IF;
-
-  -- Reemplazo idempotente de tareas previas con el mismo nombre.
-  IF EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'turnosbahia_notifications_dispatch') THEN
-    PERFORM cron.unschedule('turnosbahia_notifications_dispatch');
+  SELECT decrypted_secret INTO STRICT secret FROM vault.decrypted_secrets
+    WHERE name = 'turnosbahia_cron_secret';
+  IF secret IS NULL OR secret COLLATE "C" !~ '^[A-Za-z0-9_-]{32,128}$' THEN
+    RAISE EXCEPTION 'Credencial de tareas inválida.';
   END IF;
+  IF task = 'check' THEN RETURN NULL; END IF;
 
-  IF EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'turnosbahia_plan_reductions_daily') THEN
-    PERFORM cron.unschedule('turnosbahia_plan_reductions_daily');
-  END IF;
-
-  -- 1. Despacho de notification_outbox cada 1 minuto (precisión para OTP y recordatorios).
-  PERFORM cron.schedule(
-    'turnosbahia_notifications_dispatch',
-    '* * * * *',
-    $job$
+  BEGIN
     SELECT net.http_post(
-      url := (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'turnosbahia_app_url' LIMIT 1)
-             || '/api/internal/cron/notifications',
-      headers := jsonb_build_object(
-        'Content-Type', 'application/json',
-        'Authorization', 'Bearer ' || (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'turnosbahia_cron_secret' LIMIT 1)
-      ),
+      url := origin || '/api/internal/cron/' || task,
+      headers := jsonb_build_object('Content-Type', 'application/json',
+                                    'Authorization', 'Bearer ' || secret),
       body := '{}'::jsonb,
       timeout_milliseconds := 10000
-    );
-    $job$
-  );
+    ) INTO request_id;
+  EXCEPTION WHEN OTHERS THEN
+    RAISE EXCEPTION 'No se pudo encolar la tarea HTTP.';
+  END;
+  RETURN request_id;
+EXCEPTION WHEN no_data_found OR too_many_rows THEN
+  RAISE EXCEPTION 'Falta un valor único de configuración en Vault.';
+END $function$;
+REVOKE ALL ON FUNCTION turnosbahia_cron.dispatch(text) FROM PUBLIC;
 
-  -- 2. Aplicación diaria de reducciones de plan P2 (03:00 UTC = 00:00 ART).
-  PERFORM cron.schedule(
-    'turnosbahia_plan_reductions_daily',
-    '0 3 * * *',
-    $job$
-    SELECT net.http_post(
-      url := (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'turnosbahia_app_url' LIMIT 1)
-             || '/api/internal/cron/plan-reductions',
-      headers := jsonb_build_object(
-        'Content-Type', 'application/json',
-        'Authorization', 'Bearer ' || (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'turnosbahia_cron_secret' LIMIT 1)
-      ),
-      body := '{}'::jsonb,
-      timeout_milliseconds := 10000
-    );
-    $job$
-  );
-END $$;
+DO $jobs$
+DECLARE
+  notifications_id bigint;
+  was_active boolean;
+BEGIN
+  PERFORM turnosbahia_cron.dispatch('check');
+  SELECT active INTO was_active FROM cron.job
+    WHERE jobname = 'turnosbahia_notifications_dispatch' AND username = current_user;
+  -- pg_cron actualiza por nombre y rol. Conservar pausas al reinstalar.
+  SELECT cron.schedule('turnosbahia_notifications_dispatch', '* * * * *',
+    $command$SELECT turnosbahia_cron.dispatch('notifications');$command$)
+    INTO notifications_id;
+  PERFORM cron.alter_job(notifications_id, active := coalesce(was_active, false));
 
--- Verificación rápida (sin exponer secretos):
--- SELECT jobid, jobname, schedule, active FROM cron.job ORDER BY jobname;
--- SELECT status_code, content, created FROM net._http_response ORDER BY id DESC LIMIT 10;
+  SELECT active INTO was_active FROM cron.job
+    WHERE jobname = 'turnosbahia_plan_reductions_daily' AND username = current_user;
+  PERFORM cron.schedule('turnosbahia_plan_reductions_daily', '0 3 * * *',
+    $command$SELECT turnosbahia_cron.dispatch('plan-reductions');$command$);
+  IF was_active IS FALSE THEN
+    PERFORM cron.alter_job(jobid, active := false) FROM cron.job
+      WHERE jobname = 'turnosbahia_plan_reductions_daily' AND username = current_user;
+  END IF;
+END $jobs$;
+COMMIT;
+
+-- Verificar solo estados, sin mostrar contenidos ni encabezados.
+-- SELECT jobid, jobname, schedule, active FROM cron.job WHERE jobname LIKE 'turnosbahia%';
+-- SELECT id, status_code, timed_out, created FROM net._http_response ORDER BY id DESC LIMIT 10;

@@ -162,6 +162,20 @@
       "when": 1766428000000,
       "tag": "0022_commercial_plans",
       "breakpoints": false
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1766429000000,
+      "tag": "0023_monthly_billing",
+      "breakpoints": false
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1766430000000,
+      "tag": "0024_platform_metrics",
+      "breakpoints": false
     }
   ]
 }
