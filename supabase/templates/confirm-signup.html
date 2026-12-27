@@ -1,0 +1,47 @@
+<!--
+  Turnos Bahía — Plantilla Supabase Auth (Confirm signup)
+  Panel Supabase Cloud: Authentication → Emails → Confirm signup
+  Asunto sugerido: Confirmá tu cuenta en Turnos Bahía
+-->
+<!doctype html>
+<html lang="es-AR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Confirmá tu cuenta en Turnos Bahía</title>
+  </head>
+  <body style="margin:0;padding:24px;background:#f8fafc;color:#1f2937;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;line-height:1.5;">
+    <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;padding:28px;">
+      <p style="margin:0 0 8px;font-size:13px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;color:#2454ee;">
+        Turnos Bahía
+      </p>
+      <h1 style="margin:0 0 14px;font-size:22px;line-height:1.25;color:#08152d;">
+        Confirmá tu cuenta
+      </h1>
+      <p style="margin:0 0 18px;font-size:15px;color:#1f2937;">
+        Gracias por registrarte en <strong>Turnos Bahía</strong>. Para activar tu cuenta y continuar con la configuración, confirmá tu correo haciendo clic en el siguiente botón:
+      </p>
+      <p style="margin:0 0 22px;">
+        <a
+          href="{{ .ConfirmationURL }}"
+          style="display:inline-block;background:#2454ee;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:12px 22px;border-radius:8px;"
+        >
+          Confirmar correo electrónico
+        </a>
+      </p>
+      <p style="margin:0 0 10px;font-size:13px;color:#475569;">
+        Si el botón no funciona, copiá y pegá este enlace en el mismo navegador desde el que iniciaste el registro:
+      </p>
+      <p style="margin:0 0 20px;font-size:12px;word-break:break-all;color:#334155;background:#f1f5f9;padding:10px 12px;border-radius:6px;">
+        {{ .ConfirmationURL }}
+      </p>
+      <hr style="border:none;border-top:1px solid #e2e8f0;margin:20px 0;" />
+      <p style="margin:0;font-size:12px;color:#64748b;">
+        Si no creaste esta cuenta, podés ignorar este correo con seguridad. Este enlace es de un solo uso y caduca automáticamente.
+      </p>
+      <p style="margin:8px 0 0;font-size:12px;color:#64748b;">
+        Turnos Bahía · Bahía Blanca, Argentina
+      </p>
+    </div>
+  </body>
+</html>

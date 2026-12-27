@@ -1,12 +1,30 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { ThemeProvider } from "@/components/management/theme-choice";
+import { resolvePublicOrigin } from "@/lib/seo";
 import "./globals.css";
 
+const defaultOrigin = resolvePublicOrigin();
+
 export const metadata: Metadata = {
+  ...(defaultOrigin ? { metadataBase: new URL(defaultOrigin) } : {}),
   title: "Turnos Bahía",
   description:
     "Plataforma de gestión y reserva de turnos en Bahía Blanca, Argentina.",
+  openGraph: {
+    type: "website",
+    locale: "es_AR",
+    siteName: "Turnos Bahía",
+    title: "Turnos Bahía",
+    description:
+      "Reservá tu turno online con peluquerías, barberías, centros de estética y profesionales en Bahía Blanca.",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Turnos Bahía",
+    description:
+      "Reservá tu turno online con peluquerías, barberías, centros de estética y profesionales en Bahía Blanca.",
+  },
 };
 
 export default function RootLayout({

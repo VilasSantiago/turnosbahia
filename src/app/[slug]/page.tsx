@@ -1,15 +1,52 @@
+import { cache } from "react";
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Clock3, MapPin, MessageCircle } from "lucide-react";
 import { Shell, BackLink } from "@/components/management/bahia";
 import { Reservation, type Query } from "@/components/bookings/reservation";
 import { getRuntimeDb } from "@/db";
+import { buildShopMetaDescription } from "@/lib/seo";
 import { profile } from "@/modules/bookings/repo";
 
 export const dynamic="force-dynamic";
 const days=["Domingo","Lunes","Martes","Miércoles","Jueves","Viernes","Sábado"];
 
+const getShopProfile = cache(async (slug: string) => profile(getRuntimeDb(), slug));
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const shop = await getShopProfile((await params).slug);
+  if (!shop) {
+    return {
+      title: "Local no encontrado — Turnos Bahía",
+      robots: { index: false, follow: false },
+    };
+  }
+  const title = `${shop.name} · ${shop.category} — Turnos Bahía`;
+  const description = buildShopMetaDescription(shop);
+  return {
+    title,
+    description,
+    openGraph: {
+      type: "website",
+      locale: "es_AR",
+      siteName: "Turnos Bahía",
+      title,
+      description,
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+    },
+  };
+}
+
 export default async function PublicShop({params,searchParams}:{params:Promise<{slug:string}>;searchParams:Promise<Query>}) {
-  const shop=await profile(getRuntimeDb(),(await params).slug);
+  const shop=await getShopProfile((await params).slug);
   if (!shop) notFound();
   const phone=shop.whatsapp?.replace(/\D/g,"");
   const people=[...new Map(shop.offers.map(o=>[o.professional,o])).values()];
