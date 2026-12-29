@@ -8,7 +8,7 @@ import { consumeRateLimit } from "@/lib/rate-limit";
 import type { FormResult } from "@/modules/establishments/actions";
 import { requireAdminActor,requireAuthenticatedActor } from "@/modules/identity/session";
 import { billingConfig,consent,gateway,paidPlan,pesos,shopId } from "./billing";
-import { current,link,publish,start } from "./billing.repo";
+import { current,link,publish,resume,start } from "./billing.repo";
 
 const ownerPath="/cuenta/establecimientos";
 const adminPath="/admin/establecimientos";
@@ -40,21 +40,30 @@ export async function subscribe(_:FormResult,form:FormData):Promise<FormResult>{
   const actor=await requireAuthenticatedActor(ownerPath);
   const config=billingConfig();
   if(!config || actor.platformRole!=="user" || !actor.emailConfirmedAt || !await allowed(actor.userId))return disabled;
-  const input=consent.safeParse(Object.fromEntries(form));
+  const input=(form.has("resume")?z.object({shop:shopId,resume:z.uuid()}):consent)
+    .safeParse(Object.fromEntries(form));
   if(!input.success)return {error:"Revisá el importe y aceptá la renovación mensual."};
   const db=getRuntimeDb();
   const api=gateway(config);
   try{await api.ready();}catch{return {error:"Iniciá el emulador local de suscripciones antes de continuar."};}
-  let ref:string;
-  try{ref=await start(db,actor,input.data);}catch{return stale;}
+  let ref:string,price:{plan:z.infer<typeof paidPlan>;ars:number};
+  try{
+    if("resume" in input.data){
+      ref=input.data.resume;
+      price=await resume(db,actor,input.data.shop,ref);
+    }else{
+      ref=await start(db,actor,input.data);
+      price=input.data;
+    }
+  }catch{return stale;}
   let url:string;
   try{
-    const agreement=await api.create(ref,input.data.plan,input.data.ars,"titular@example.test");
+    const agreement=await api.create(ref,price.plan,price.ars,"titular@example.test");
     await link(db,ref,agreement.id);
     url=agreement.url;
   }catch{
     revalidatePath(ownerPath);
-    return {error:"No se pudo verificar el alta. Revisá el estado antes de volver a suscribirte."};
+    return {error:"No se pudo verificar el alta. Podés retomarla desde Mis establecimientos."};
   }
   revalidatePath(ownerPath);
   redirect(url);

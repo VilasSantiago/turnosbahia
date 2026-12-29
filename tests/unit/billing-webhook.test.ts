@@ -17,7 +17,9 @@ function event(key=secret){
       data:{id:"18"},plan:"unlimited",shop:"12345",status:"approved"}),
   });
 }
-function setup(status:string){
+const approvedAt="2026-12-27T12:00:00.000Z";
+const cutoff="2026-12-27T12:00:01.000Z";
+function setup(status:string,contract="authorized",date:string|null=approvedAt){
   for(const [k,v] of Object.entries({LOCAL_BILLING_SANDBOX:"1",BILLING_TEST_SECRET:secret,
     APP_URL:"http://localhost:3000",DATABASE_URL:"postgresql://localhost/db",
     NEXT_PUBLIC_SUPABASE_URL:"http://localhost:54321",EMAIL_TRANSPORT_MODE:"disabled",
@@ -28,9 +30,9 @@ function setup(status:string){
     const path=new URL(String(url)).pathname;
     if(path==="/authorized_payments/18")return Response.json({...fields,id:18,preapproval_id:"sub1",
       debit_date:new Date().toISOString(),payment:{id:78,status:"approved"},status:"processed"});
-    if(path==="/preapproval/sub1")return Response.json({...fields,id:"sub1",status:"authorized",
+    if(path==="/preapproval/sub1")return Response.json({...fields,id:"sub1",status:contract,cancelled_at:contract==="cancelled"?cutoff:null,
       auto_recurring:{...price,frequency:1,frequency_type:"months"}});
-    if(path==="/v1/payments/78")return Response.json({...fields,id:78,status,live_mode:false,transaction_amount_refunded:0});
+    if(path==="/v1/payments/78")return Response.json({...fields,id:78,status,date_approved:date,live_mode:false,transaction_amount_refunded:0});
     throw new Error("Ruta inesperada");
   });
   vi.stubGlobal("fetch",send);
@@ -58,6 +60,14 @@ it("aplica solo los datos verificados y permite reenvíos ante error transaccion
   expect((await POST(event())).status).toBe(503);
   expect((await POST(event())).status).toBe(204);
   expect(settle).toHaveBeenLastCalledWith({},{
-    state:"paid",reference:ref,agreement:"sub1",payment:"78",invoice:"18",ars:18000,debit:expect.any(String),
+    state:"paid",approvedAt,cancelledAt:null,reference:ref,agreement:"sub1",payment:"78",invoice:"18",ars:18000,debit:expect.any(String),
   });
 });
+
+it.each([[approvedAt,"paid"],[cutoff,"review"],["2026-12-27T12:00:02.000Z","review"],[null,"review"]] as const)(
+  "conserva el aviso tardío y clasifica la aprobación %s como %s",async(date,state)=>{
+    setup("approved","cancelled",date);
+    vi.mocked(settle).mockResolvedValueOnce(state);
+    expect((await POST(event())).status).toBe(204);
+    expect(settle).toHaveBeenCalledWith({},expect.objectContaining({state,approvedAt:date,cancelledAt:cutoff,invoice:"18"}));
+  });

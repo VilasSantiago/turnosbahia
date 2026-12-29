@@ -111,4 +111,25 @@ describe("Fase 3 · catálogo, agendas y aislamiento", () => {
     expect(entry?.startsAt.toISOString()).toBe("2030-02-01T13:00:00.000Z");
     await mutate(staff,a,{op:"removeBlock",id:String(entry!.id)});
   });
+  it("carga datos por pestaña y conserva los avisos del titular y el alcance de personal", async () => {
+    await mutate(other,b,service);
+    await mutate(other,b,{op:"shift",day:"2",start:"09:00",end:"10:00"});
+    const load=(tab:string)=>loadWorkspace(db,other,b.establishmentPublicId,undefined,tab);
+    const people=await load("clientes");
+    expect(people).toMatchObject({hasOffer:true,hasHours:true,services:[],assignments:[],weekly:[],addons:[],blocks:[],busy:[]});
+    const shifts=await load("horarios");
+    expect(shifts.services).toHaveLength(0);
+    expect(shifts.weekly).toHaveLength(1);
+    const catalog=await load("servicios");
+    expect(catalog.services).toHaveLength(1);
+    expect(catalog.weekly).toHaveLength(0);
+    const preview=await load("disponibilidad");
+    expect(preview.services).toHaveLength(1);
+    expect(preview.weekly).toHaveLength(1);
+    await expect(loadWorkspace(db,staff,b.establishmentPublicId,undefined,"clientes")).rejects.toThrow();
+    const fallback=await loadWorkspace(db,staff,a.establishmentPublicId,undefined,"clientes");
+    expect(fallback.tab).toBe("horarios");
+    expect(fallback.quota).toBeNull();
+  });
+
 });

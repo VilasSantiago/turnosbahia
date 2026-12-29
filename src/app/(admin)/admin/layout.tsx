@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { requireAdminActor } from "@/modules/identity/session";
+import { requireAdminPageActor } from "@/modules/identity/session";
 
 export const dynamic = "force-dynamic";
 
@@ -10,6 +10,6 @@ export const dynamic = "force-dynamic";
 export default async function AdminLayout({
   children,
 }: Readonly<{ children: ReactNode }>) {
-  await requireAdminActor("/admin");
+  await requireAdminPageActor("/admin");
   return <>{children}</>;
 }

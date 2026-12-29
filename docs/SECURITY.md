@@ -215,6 +215,8 @@ Todo cambio que toque `identity/`, `bookings/`, `credits/`, `payments/`, `subscr
 
 Las suscripciones se prueban únicamente con loopback, en desarrollo o pruebas y con un secreto efímero distinto al de señas. La base exige una habilitación explícita del migrador local. En Vercel, producción o piloto se rechaza la activación de la bandera de prueba. El webhook mantiene la protección del piloto. No aceptar pagos desde parámetros del navegador. Verificar el recurso con la cuenta de la plataforma, importe ARS, revisión consentida, identidad de acuerdo y pago, estado, reembolsos y entorno. El worker invoca funciones con contexto transaccional. El rol web es de confianza del servidor y jamás se debe entregar a terceros. Los GUC de actor y worker no protegen frente a un compromiso de ese rol.
 
+Desde 0026, el rol web usa `private.billing_reconcile` y carece de ejecución sobre la liquidación histórica sin fechas. Verificar la aprobación del pago y el momento de baja con recursos del emulador. Una aprobación sin orden temporal comprobable, posterior a la baja o en conflicto con otro contrato queda auditada para revisión, sin otorgar el período. Una cuota previa puede actualizar el vencimiento sin reanudar débitos. La recuperación de un alta exige la referencia original y la identidad del titular que aceptó el precio. El formulario no determina el importe del reintento.
+
 El Bearer de Cron pasa por la cola interna de pg_net. Revisar ACL, origen fijo y estado de tareas antes de instalar o rotar, según [PILOT.md](PILOT.md). No exportar encabezados o valores de Vault.
 
 ### Métricas de administración

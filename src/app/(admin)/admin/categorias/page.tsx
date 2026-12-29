@@ -3,7 +3,7 @@ import { MutationForm, Submit } from "@/components/management/forms";
 import { getRuntimeDb } from "@/db";
 import { saveCategory } from "@/modules/establishments/actions";
 import { adminCategories } from "@/modules/establishments/management.repo";
-import { requireAdminActor } from "@/modules/identity/session";
+import { requireAdminPageActor } from "@/modules/identity/session";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Categorías — Turnos Bahía" };
@@ -30,7 +30,7 @@ function CategoryFields({ entry }: { entry?: Category }) {
 }
 
 export default async function CategoriesPage() {
-  const account = await requireAdminActor("/admin/categorias");
+  const account = await requireAdminPageActor("/admin/categorias");
   const categories = await adminCategories(getRuntimeDb(), account);
   return <Shell admin>
     <BackLink href="/admin/establecimientos">Establecimientos</BackLink>

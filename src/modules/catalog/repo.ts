@@ -24,7 +24,7 @@ async function context(tx:Tx, account:AccountIdentity, target:bigint|string) {
   const [entry] = await tx.select({
     now:sql<number>`floor(extract(epoch from transaction_timestamp())*1000)::double precision`,
     shop:shops, version:sql<string>`"establishments".xmin::text`, plan:plans.code,
-    subscription:subs.status, deposits:plans.depositsEnabled,
+    subscription:subs.status, cap:plans.monthlyBookingLimit, deposits:plans.depositsEnabled,
     role:members.role, professionalId:members.professionalId,
   }).from(shops)
     .innerJoin(members,eq(members.establishmentId,shops.id))
@@ -41,13 +41,25 @@ async function context(tx:Tx, account:AccountIdentity, target:bigint|string) {
     entry.shop.moderationStatus==="approved" && entry.deposits };
 }
 
-export async function loadWorkspace(db: RuntimeDb, account: AccountIdentity, publicId:string, agenda?:string, withHistory=false) {
+function workspaceTab(requested:string, owner:boolean) {
+  if (requested==="calendario" || requested==="disponibilidad" || requested==="horarios") return requested;
+  if (owner && requested==="clientes") return requested;
+  return owner ? "servicios" : "horarios";
+}
+
+// Sin pestaña se conserva la lectura completa para los consumidores del dominio.
+export async function loadWorkspace(db: RuntimeDb, account: AccountIdentity, publicId:string, agenda?:string, requested?:string) {
   if (account.platformRole !== "user" || !z.uuid().safeParse(publicId).success) throw new TenantAccessError();
   return runWithActorContext(db,account,async tx=>{
-    const {shop, now, version:shopVersion, role, actor, establishmentId, canDeposit, plan} = await context(tx,account,publicId);
+    const {shop, now, version:shopVersion, role, actor, establishmentId, canDeposit, plan, cap, subscription} = await context(tx,account,publicId);
+    const owner=role==="owner";
+    const tab=workspaceTab(requested??"",owner);
+    const needsCatalog=requested===undefined || tab==="servicios" || tab==="disponibilidad";
+    const needsHours=requested===undefined || tab==="horarios" || tab==="disponibilidad";
+    const needsBusy=requested===undefined || tab==="disponibilidad";
     const people = await tx.select().from(professionals)
       .where(and(eq(professionals.establishmentId,establishmentId),
-        withHistory && role==="owner" ? undefined : eq(professionals.isActive,true)))
+        tab==="calendario" && owner ? undefined : eq(professionals.isActive,true)))
       .orderBy(asc(sql`not ${professionals.isActive}`),asc(professionals.sortOrder),asc(professionals.id));
     const selected = agenda ? people.find(p=>p.publicId===agenda) : people[0];
     if (!selected) throw new TenantAccessError();
@@ -55,15 +67,15 @@ export async function loadWorkspace(db: RuntimeDb, account: AccountIdentity, pub
     assertAuthorized(actor,"agenda.manage_own",{establishmentId,professionalId});
     const onAgenda = (table:typeof weeklyHours | typeof exceptions | typeof blocks | typeof assignments) =>
       and(eq(table.establishmentId,establishmentId),eq(table.professionalId,professionalId));
-    const catalog = await tx.select({...getTableColumns(services),version}).from(services)
-      .where(eq(services.establishmentId,establishmentId)).orderBy(asc(services.name));
-    const extras = await tx.select({...getTableColumns(addons),version}).from(addons)
-      .where(eq(addons.establishmentId,establishmentId)).orderBy(asc(addons.name));
-    const links = await tx.select({...getTableColumns(assignments),version}).from(assignments).where(onAgenda(assignments));
-    const weekly = await tx.select({...getTableColumns(weeklyHours),version}).from(weeklyHours)
-      .where(and(onAgenda(weeklyHours),eq(weeklyHours.active,true))).orderBy(weeklyHours.day,weeklyHours.start);
-    const special = await tx.select({...getTableColumns(exceptions),version}).from(exceptions)
-      .where(onAgenda(exceptions)).orderBy(exceptions.date);
+    const catalog = needsCatalog ? await tx.select({...getTableColumns(services),version}).from(services)
+      .where(eq(services.establishmentId,establishmentId)).orderBy(asc(services.name)) : [];
+    const extras = needsCatalog ? await tx.select({...getTableColumns(addons),version}).from(addons)
+      .where(eq(addons.establishmentId,establishmentId)).orderBy(asc(addons.name)) : [];
+    const links = needsCatalog ? await tx.select({...getTableColumns(assignments),version}).from(assignments).where(onAgenda(assignments)) : [];
+    const weekly = needsHours ? await tx.select({...getTableColumns(weeklyHours),version}).from(weeklyHours)
+      .where(and(onAgenda(weeklyHours),eq(weeklyHours.active,true))).orderBy(weeklyHours.day,weeklyHours.start) : [];
+    const special = needsHours ? await tx.select({...getTableColumns(exceptions),version}).from(exceptions)
+      .where(onAgenda(exceptions)).orderBy(exceptions.date) : [];
     const spans = special.length ? await tx.select().from(exceptionRanges)
       .where(inArray(exceptionRanges.exceptionId,special.map(s=>s.id))).orderBy(exceptionRanges.start) : [];
     const rangesByDate = new Map<bigint,typeof spans>();
@@ -72,19 +84,30 @@ export async function loadWorkspace(db: RuntimeDb, account: AccountIdentity, pub
       if (list) list.push(span);
       else rangesByDate.set(span.exceptionId,[span]);
     }
-    const unavailable = await tx.select().from(blocks).where(onAgenda(blocks)).orderBy(blocks.startsAt);
-    const busy = await tx.execute<{start:number;end:number}>(sql`
+    const unavailable = needsHours ? await tx.select().from(blocks).where(onAgenda(blocks)).orderBy(blocks.startsAt) : [];
+    const busy = needsBusy ? await tx.execute<{start:number;end:number}>(sql`
       select (extract(epoch from starts_at)*1000)::float8 as start, (extract(epoch from ends_at)*1000)::float8 as "end"
       from public.bookings where establishment_id=${String(establishmentId)}::bigint and professional_id=${String(professionalId)}::bigint
-        and ends_at>now() and (status='confirmed' or (status='pending_payment' and hold_expires_at>now()))`);
-    const [quota] = role==="owner" ? await tx.execute<{used:number;cap:number|null}>(sql`
-      select p.monthly_booking_limit cap,(select count(*)::int from public.bookings b
-        where b.establishment_id=s.establishment_id and b.counts_toward_quota
+        and ends_at>now() and (status='confirmed' or (status='pending_payment' and hold_expires_at>now()))`) : [];
+    // La barra lateral solo necesita indicadores. No cargar todas las filas de otras pestañas.
+    const shopId=String(establishmentId), personId=String(professionalId);
+    const [summary] = owner ? await tx.execute<{used:number;hasOffer:boolean;hasHours:boolean}>(sql`
+      select (select count(*)::int from public.bookings b
+        where b.establishment_id=${shopId} and b.counts_toward_quota
           and b.quota_month=date_trunc('month',now() at time zone ${shop.timezone})::date
-          and (b.status<>'pending_payment' or b.hold_expires_at>now())) used
-      from public.establishment_subscriptions s join public.plans p on p.id=s.plan_id
-      where s.establishment_id=${String(establishmentId)}::bigint and s.status='active'`) : [];
-    return { busy:Array.from(busy),quota:quota??null,shop,now,shopVersion,owner:role==="owner",canDeposit,plan,people,selected,
+          and (b.status<>'pending_payment' or b.hold_expires_at>now())) used,
+        exists (select from public.professional_services ps join public.services s
+          on s.establishment_id=ps.establishment_id and s.id=ps.service_id
+          where ps.establishment_id=${shopId} and ps.professional_id=${personId}
+            and ps.is_active and s.is_active) as "hasOffer",
+        (exists (select from public.working_hours w where w.establishment_id=${shopId}
+          and w.professional_id=${personId} and w.is_active)
+         or exists (select from public.schedule_exceptions x where x.establishment_id=${shopId}
+          and x.professional_id=${personId} and not x.is_closed
+          and x.exception_date >= (now() at time zone ${shop.timezone})::date)) as "hasHours"`) : [];
+    const quota=summary && subscription==="active" ? {used:summary.used,cap} : null;
+    return {tab,hasOffer:summary?.hasOffer??false,hasHours:summary?.hasHours??false,
+      busy:Array.from(busy),quota,shop,now,shopVersion,owner,canDeposit,plan,people,selected,
       services:catalog,addons:extras,assignments:links,weekly,blocks:unavailable,
       exceptions:special.map(s=>({...s,ranges:rangesByDate.get(s.id) ?? []})) };
   }, true);

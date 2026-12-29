@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import type { User } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -248,14 +249,27 @@ export async function requireAuthenticatedActor(
   return actor;
 }
 
+// Layout y página comparten solo la lectura de identidad durante el mismo render.
+// Cada ruta valida su destino. Las acciones y los handlers vuelven a verificar la sesión.
+const actorForRender = cache(getAuthenticatedActor);
+
+export function requireAdminPageActor(nextPath = "/admin") {
+  return checkAdmin(nextPath, actorForRender);
+}
+
+export function requireAdminActor(nextPath = "/admin") {
+  return checkAdmin(nextPath, getAuthenticatedActor);
+}
+
 /**
  * Protege páginas administrativas exigiendo `platform_admin` + `mfaState === "confirmed_enrolled"`
  * + `AAL2` (HIGH-02, MEDIUM-01, MEDIUM-03).
  * Ante estado MFA `unknown` redirige de forma segura y sin bucles a `/cuenta?error=mfa_unavailable`
  * (nunca a `/mfa/enrolar`).
  */
-export async function requireAdminActor(
-  nextPath = "/admin",
+async function checkAdmin(
+  nextPath: string,
+  readActor: typeof getAuthenticatedActor,
 ): Promise<AuthenticatedActor> {
   const env = getRuntimeEnv();
   const safeNext = sanitizeRedirectPath(nextPath, "/admin", {
@@ -263,7 +277,7 @@ export async function requireAdminActor(
     allowedPrefixes: ALLOWED_ADMIN_REDIRECT_PREFIXES,
   });
 
-  const actor = await getAuthenticatedActor();
+  const actor = await readActor();
   if (!actor) {
     redirect(`/login?next=${encodeURIComponent(safeNext)}`);
   }

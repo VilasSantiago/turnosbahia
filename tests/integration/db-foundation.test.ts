@@ -39,6 +39,20 @@ describe("Infraestructura PostgreSQL / Supabase local (H-01, H-02, MEDIUM-01)", 
     await migratorSql?.end({ timeout: 5 });
   });
 
+  it("inicializa el contexto del actor en un viaje y conserva los límites de la transacción", async () => {
+    const queries: string[] = [];
+    const db = drizzle(runtimeSql!, { logger: { logQuery(query) { queries.push(query); } } });
+    const userId = randomUUID();
+    await runWithActorContext(db, { userId, aal: "aal2" }, async tx => {
+      expect(queries.filter(q => /set_config|SET LOCAL/i.test(q))).toHaveLength(1);
+      const [ctx] = await tx.execute(sql`select current_setting('statement_timeout') as timeout,
+        current_setting('request.jwt.claim.sub') as uid, current_setting('request.jwt.claim.role') as role,
+        current_setting('app.actor_aal') as aal, current_setting('app.portal_identity_id') as portal,
+        current_setting('app.worker_scope') as worker`);
+      expect(ctx).toMatchObject({ timeout: "5s", uid: userId, role: "authenticated", aal: "aal2", portal: "", worker: "" });
+    }, true);
+  });
+
   it("verifica separación de roles: turnosbahia_app sin BYPASSRLS, sin SUPERUSER, sin CREATE en public y sin propiedad de objetos del migrador", async () => {
     const [appRole] = await runtimeSql!<
       {

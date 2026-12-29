@@ -31,13 +31,18 @@ export function Subscription({shop,prices,contract}:{shop:string;prices:Price[];
     <p className="bh-note">Simulación local de Mercado Pago. No se realizan cobros reales.</p>
     {contract ? <>
       <p>{planNames[contract.plan]} · {pesos(contract.ars)} por mes. {{
-        creating:"Alta en verificación. Consultá con soporte antes de volver a intentar.",
+        creating:"Alta sin completar. Al retomarla conservás el importe y la renovación mensual que aceptaste.",
         pending:"Esperando la confirmación del primer pago.",
         active:"Renovación automática activa.",
         review:"Pago en revisión. Contactá a soporte.",
         cancelled:"Renovación cancelada.",
       }[contract.state]}</p>
       {contract.paid_until && <p>Fin del último período abonado · {formatDate(new Date(contract.paid_until))}</p>}
+      {contract.state==="creating" && <MutationForm action={subscribe}>
+        <input type="hidden" name="shop" value={shop}/>
+        <input type="hidden" name="resume" value={contract.ref}/>
+        <Submit>Retomar alta</Submit>
+      </MutationForm>}
       {contract.provider_id && contract.state!=="cancelled" && <MutationForm action={unsubscribe}>
         <input type="hidden" name="shop" value={shop}/>
         <input type="hidden" name="ref" value={contract.ref}/>

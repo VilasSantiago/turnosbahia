@@ -32,14 +32,8 @@ export async function calendar(db:RuntimeDb,user:AccountIdentity,view:Workspace,
       and b.starts_at >= (${date}::date::timestamp at time zone ${zone})
       and b.starts_at < ((${date}::date + ${week?7:1}::integer)::timestamp at time zone ${zone})
       order by b.starts_at,b.id`);
-    const [quota]=view.owner?await tx.execute<{used:number;cap:number|null}>(sql`
-      select p.monthly_booking_limit cap,(select count(*)::int from public.bookings b
-        where b.establishment_id=s.establishment_id and b.counts_toward_quota
-          and b.quota_month=date_trunc('month',now() at time zone ${zone})::date
-          and (b.status<>'pending_payment' or b.hold_expires_at>now())) used
-      from public.establishment_subscriptions s join public.plans p on p.id=s.plan_id
-      where s.establishment_id=${shop} and s.status='active'`):[];
-    return {rows,quota};
+    // El lateral y el calendario usan el mismo cupo de la vista autorizada.
+    return {rows,quota:view.quota};
   });
 }
 

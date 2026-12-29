@@ -8,7 +8,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
+import { PanelLink } from "@/components/management/panel-link";
 import { BrandMark } from "@/components/brand/logo";
 import {
   BackupTotpEnrollmentForm,
@@ -22,7 +22,7 @@ import { logoutAction } from "@/modules/identity/actions";
 import { listRecentAuditLogs } from "@/modules/identity/audit.repo";
 import { MAX_VERIFIED_ADMIN_TOTP_FACTORS } from "@/modules/identity/mfa";
 import { buildTrackedPendingOperationSummary } from "@/modules/identity/mfa-coordinator";
-import { requireAdminActor } from "@/modules/identity/session";
+import { requireAdminPageActor } from "@/modules/identity/session";
 
 export const dynamic = "force-dynamic";
 
@@ -40,7 +40,7 @@ function formatArgentinaTimestamp(date: Date | string): string {
 }
 
 export default async function AdminPage() {
-  const actor = await requireAdminActor("/admin");
+  const actor = await requireAdminPageActor("/admin");
   const auditEntries = await listRecentAuditLogs(getRuntimeDb(), {
     actorUserId: actor.userId,
     actorAal: actor.aal,
@@ -65,14 +65,14 @@ export default async function AdminPage() {
       <header className="border-b border-border bg-card">
         <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-8">
           <div className="flex items-center gap-4">
-            <Link
+            <PanelLink
               href="/"
               className="inline-flex items-center gap-2 text-base font-semibold tracking-tight text-foreground focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               translate="no"
             >
               <BrandMark className="h-7 w-7 shrink-0 text-primary" />
               <span>Turnos&nbsp;Bahía</span>
-            </Link>
+            </PanelLink>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-secondary px-2.5 py-0.5 text-xs font-medium text-primary">
               <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Admin · AAL2 verificado</span>
@@ -80,13 +80,13 @@ export default async function AdminPage() {
           </div>
 
           <div className="flex items-center gap-2">
-            <Link
+            <PanelLink
               href="/cuenta"
               className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border bg-background px-3 text-sm font-medium text-foreground hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               <span>Mi cuenta</span>
-            </Link>
+            </PanelLink>
             <form action={logoutAction}>
               <Button
                 type="submit"
@@ -122,12 +122,12 @@ export default async function AdminPage() {
             </span>
           </p>
           <div className="flex flex-wrap gap-3">
-            <Link href="/admin/metricas" prefetch={false} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#2454EE] px-5 font-semibold text-white hover:underline">
+            <PanelLink href="/admin/metricas" prefetch="auto" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#2454EE] px-5 font-semibold text-white hover:underline">
               <ChartNoAxesCombined aria-hidden="true" size={19}/> Ver métricas
-            </Link>
-            <Link href="/admin/establecimientos" className="inline-flex min-h-11 items-center rounded-xl bg-[#2454EE] px-5 font-semibold text-white hover:underline">
+            </PanelLink>
+            <PanelLink href="/admin/establecimientos" prefetch="auto" className="inline-flex min-h-11 items-center rounded-xl bg-[#2454EE] px-5 font-semibold text-white hover:underline">
               Gestionar establecimientos
-            </Link>
+            </PanelLink>
           </div>
         </section>
 

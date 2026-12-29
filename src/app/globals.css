@@ -92,3 +92,32 @@
     text-rendering: optimizeLegibility;
   }
 }
+
+/* Enlaces privados que cambian filtros o pestañas sin cambiar de segmento. */
+.tb-navigation-progress {
+  position: fixed;
+  z-index: 100;
+  inset: 0 0 auto;
+  height: 3px;
+  background: #2454ee;
+  pointer-events: none;
+  transform-origin: left;
+}
+.tb-panel-loading {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: clamp(3rem, 9vh, 6rem) 1.25rem;
+  color: var(--foreground);
+}
+.tb-panel-loading p { font-weight: 600; }
+.tb-panel-loading div {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  margin-top: 1rem;
+  height: 6rem;
+  border-radius: 1rem;
+}
+.tb-panel-loading div:first-of-type { height: 2rem; width: 45%; }
+@media (prefers-reduced-motion: no-preference) {
+  .tb-navigation-progress { animation: tb-loading 1.6s ease-out forwards; }
+  @keyframes tb-loading { from { transform: scaleX(.12); } to { transform: scaleX(.94); } }
+}

@@ -10,7 +10,7 @@ export type Metrics={
   volume:Volume[];activeShops:number;traffic:EntryCount[];firstEntry:string|null;
   expenses:Cost[];expenseCount:number;ars:number;usd:number;converted:number|null;
 };
-export function aggregate(metrics:Metrics,period:Range){
+export function aggregate(metrics:Metrics,period:Range,captureEnabled=true){
   const initial={confirmed:0,confirmedValue:0,completed:0,completedValue:0,
     minimum:0,booked:0,gross:0,cancelled:0,absent:0,online:0};
   const now={...initial},previous={...initial};
@@ -31,7 +31,8 @@ export function aggregate(metrics:Metrics,period:Range){
   const volume=new Map(metrics.volume.map(v=>[v.day,v]));
   const days=Array.from({length:period.days},(_,i)=>{
     const day=shiftDay(period.start,i);
-    return {day,visits:entries.get(day)??0,booked:volume.get(day)?.booked??0};
+    const covered=captureEnabled && metrics.firstEntry!==null && day>=metrics.firstEntry;
+    return {day,visits:entries.get(day)??(covered?0:null),booked:volume.get(day)?.booked??0};
   });
   return {now,previous,days,visits,priorVisits,
     sources:[...bySource].sort((a,b)=>b[1]-a[1]),pages:[...byPage].sort((a,b)=>b[1]-a[1])};

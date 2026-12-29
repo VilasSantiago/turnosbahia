@@ -1,4 +1,5 @@
-import Link from "next/link";
+import Form from "next/form";
+import { PanelLink } from "@/components/management/panel-link";
 import { z } from "zod";
 import { CalendarDays } from "lucide-react";
 import { getRuntimeDb } from "@/db";
@@ -59,24 +60,24 @@ export async function Calendar({view,user,query}:Props) {
       <div className="bh-between"><h2><CalendarDays aria-hidden="true" size={20}/>Calendario</h2>
         {quota && <span className="bh-tag">Este mes · {quota.used} / {quota.cap??"sin límite"}</span>}</div>
       <div className="bh-row" role="group" aria-label="Accesos rápidos de agenda">
-        <Link className={date===todayStr && !week?"bh-tag bh-pill-on":"bh-tag"} href={link({fecha:todayStr,periodo:"dia"})}>Hoy</Link>
-        <Link className={date===tomorrowStr && !week?"bh-tag bh-pill-on":"bh-tag"} href={link({fecha:tomorrowStr,periodo:"dia"})}>Mañana</Link>
-        <Link className={week?"bh-tag bh-pill-on":"bh-tag"} href={link({fecha:todayStr,periodo:"semana"})}>Esta semana</Link>
-        <Link className={upcomingOnly?"bh-tag bh-pill-on":"bh-tag"} href={link({filtro:upcomingOnly?"":"proximos"})}>
+        <PanelLink className={date===todayStr && !week?"bh-tag bh-pill-on":"bh-tag"} href={link({fecha:todayStr,periodo:"dia"})}>Hoy</PanelLink>
+        <PanelLink className={date===tomorrowStr && !week?"bh-tag bh-pill-on":"bh-tag"} href={link({fecha:tomorrowStr,periodo:"dia"})}>Mañana</PanelLink>
+        <PanelLink className={week?"bh-tag bh-pill-on":"bh-tag"} href={link({fecha:todayStr,periodo:"semana"})}>Esta semana</PanelLink>
+        <PanelLink className={upcomingOnly?"bh-tag bh-pill-on":"bh-tag"} href={link({filtro:upcomingOnly?"":"proximos"})}>
           {upcomingOnly?"Mostrando solo próximos":"Solo próximos"}
-        </Link>
+        </PanelLink>
       </div>
-      <form className="bh-row" method="get">
+      <Form action="" prefetch={false} className="bh-row">
         <input type="hidden" name="agenda" value={agenda}/><input type="hidden" name="vista" value="calendario"/>
         {upcomingOnly && <input type="hidden" name="filtro" value="proximos"/>}
         <label>Desde<input name="fecha" type="date" defaultValue={date} required/></label>
         <label>Vista<select name="periodo" defaultValue={week?"semana":"dia"}><option value="dia">Día</option><option value="semana">Semana</option></select></label>
         <button className="bh-button">Ver agenda</button>
-      </form>
+      </Form>
       <nav className="bh-between" aria-label="Fechas">
-        <Link className="bh-back" href={nav(-1)}>Anterior</Link>
-        <Link className="bh-back" href={link({fecha:todayStr,periodo:"dia",filtro:""})}>Hoy</Link>
-        <Link className="bh-back" href={nav(1)}>Siguiente</Link>
+        <PanelLink className="bh-back" href={nav(-1)}>Anterior</PanelLink>
+        <PanelLink className="bh-back" href={link({fecha:todayStr,periodo:"dia",filtro:""})}>Hoy</PanelLink>
+        <PanelLink className="bh-back" href={nav(1)}>Siguiente</PanelLink>
       </nav>
       {Array.from({length:span},(_,i)=>moveDay(date,i)).map(day=>{
         const entries=visible.filter(b=>b.day===day);
@@ -101,11 +102,11 @@ export async function Customers({view,user,query}:Props) {
   const nav=base+(client?"&cliente="+client:"")+"&pagina=";
   return <section className="bh-card bh-stack tb-calendar">
     <h2>Clientes del local</h2>
-    {client && <Link href={base} className="bh-back">Volver al listado</Link>}
+    {client && <PanelLink href={base} className="bh-back">Volver al listado</PanelLink>}
     {!list.length && <p>No hay clientes para mostrar.</p>}
-    {!client && list.map(c=><Link className="tb-offer" href={base+"&cliente="+c.ref} key={c.ref}>
+    {!client && list.map(c=><PanelLink className="tb-offer" href={base+"&cliente="+c.ref} key={c.ref}>
       {c.name}<span className="bh-tag">{c.blocked?"Bloqueado":"Ver ficha"}</span>
-    </Link>)}
+    </PanelLink>)}
     {current && <>
       <h3>{current.name}</h3>
       <MutationForm key={current.ref+current.version} action={manageBooking}>
@@ -120,8 +121,8 @@ export async function Customers({view,user,query}:Props) {
       {history.map(b=><div key={b.ref}><h3>{dateLabel(b.day)} · {b.day.slice(0,4)}</h3><Entry entry={b}/></div>)}
     </>}
     <nav className="bh-between" aria-label="Páginas">
-      {page>1 && <Link className="bh-back" href={nav+(page-1)}>Anterior</Link>}
-      {more && <Link className="bh-back" href={nav+(page+1)}>Siguiente</Link>}
+      {page>1 && <PanelLink className="bh-back" href={nav+(page-1)}>Anterior</PanelLink>}
+      {more && <PanelLink className="bh-back" href={nav+(page+1)}>Siguiente</PanelLink>}
     </nav>
   </section>;
 }

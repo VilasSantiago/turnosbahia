@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { PanelLink } from "@/components/management/panel-link";
 import { notFound } from "next/navigation";
 import { CalendarDays, List, ScanEye, CalendarRange, UsersRound } from "lucide-react";
 import { BackLink, planNames, Shell, statuses } from "@/components/management/bahia";
@@ -13,7 +13,6 @@ import { getRuntimeEnv } from "@/lib/env";
 import { campaignLink } from "@/modules/metrics/source";
 import { buildQrSvg } from "@/lib/qr";
 import { utcToLocalParts } from "@/lib/time";
-import { offeredServices } from "@/modules/catalog/preview";
 import { loadWorkspace } from "@/modules/catalog/repo";
 import { TenantAccessError } from "@/modules/establishments/tenant-context";
 import { requireAuthenticatedActor } from "@/modules/identity/session";
@@ -30,11 +29,11 @@ export default async function WorkspacePage({params,searchParams}:{
   const user=await requireAuthenticatedActor(base);
   const query=await searchParams;
   const param=(key:string)=>typeof query[key]==="string"?query[key]:undefined;
-  const view=await loadWorkspace(getRuntimeDb(),user,local,param("agenda"),param("vista")==="calendario").catch(error=>{
+  const view=await loadWorkspace(getRuntimeDb(),user,local,param("agenda"),param("vista")??"").catch(error=>{
     if (error instanceof TenantAccessError) notFound();
     throw error;
   });
-  const {selected,shop,people,owner}=view;
+  const {selected,shop,people,owner,hasOffer,hasHours,tab}=view;
   const payments=owner && paymentConfig()?await accountSummary(getRuntimeDb(),user,String(shop.id)):null;
   const tabs=[
     ...(owner ? [{value:"servicios",label:"Servicios",Icon:List}] : []),
@@ -43,13 +42,10 @@ export default async function WorkspacePage({params,searchParams}:{
     {value:"calendario",label:"Calendario",Icon:CalendarRange},
     ...(owner ? [{value:"clientes",label:"Clientes",Icon:UsersRound}] : []),
   ];
-  const tab=tabs.find(t=>t.value===param("vista")) ?? tabs[0]!;
   const url=(agenda:string,vista:string)=>`${base}/${local}?agenda=${agenda}&vista=${vista}`;
   const now=view.now;
   const today=utcToLocalParts(new Date(now),shop.timezone).date;
   const date=param("fecha") ?? today;
-  const hasOffer=offeredServices(view).length>0;
-  const hasHours=view.weekly.length>0 || view.exceptions.some(e=>e.date>=today && !e.isClosed && e.ranges.length>0);
   const extra=query.extra ? [query.extra].flat() : [];
   const publicUrl=new URL("/"+shop.slug,getRuntimeEnv().APP_URL).toString();
   let qrSvg="";
@@ -69,12 +65,12 @@ export default async function WorkspacePage({params,searchParams}:{
         {owner && selected.isActive && (!hasOffer || !hasHours) && <section className="bh-card bh-stack">
           <h2>Prepará tu agenda</h2>
           <p>Para recibir reservas con {selected.displayName}, completá estos pasos.</p>
-          {!hasOffer && <Link className="bh-back" href={url(selected.publicId,"servicios")}>
+          {!hasOffer && <PanelLink className="bh-back" href={url(selected.publicId,"servicios")}>
             Asignar un servicio activo
-          </Link>}
-          {!hasHours && <Link className="bh-back" href={url(selected.publicId,"horarios")}>
+          </PanelLink>}
+          {!hasHours && <PanelLink className="bh-back" href={url(selected.publicId,"horarios")}>
             Definir días y horarios
-          </Link>}
+          </PanelLink>}
           <small>Después, revisá la disponibilidad antes de compartir tu enlace.</small>
         </section>}
         {owner && quota && <section className="bh-card bh-stack">
@@ -88,7 +84,7 @@ export default async function WorkspacePage({params,searchParams}:{
               <span data-warn={quotaNearLimit||undefined} style={{width:`${quotaPct}%`}}/>
             </div>
             {quotaNearLimit
-              ? <p className="bh-error">Alcanzaste el {quotaPct}% del cupo mensual. <Link href="/#aranceles">Ver planes</Link> para ampliar tu límite.</p>
+              ? <p className="bh-error">Alcanzaste el {quotaPct}% del cupo mensual. <PanelLink href="/#aranceles">Ver planes</PanelLink> para ampliar tu límite.</p>
               : <small>Quedan {Math.max(0,quota.cap-quota.used)} turnos disponibles este mes.</small>}
           </> : <small>Tu plan incluye turnos ilimitados.</small>}
         </section>}
@@ -103,10 +99,10 @@ export default async function WorkspacePage({params,searchParams}:{
         <nav aria-label="Agendas" className="bh-card bh-stack">
           <h2>Agendas</h2>
           <div className="bh-people">{people.map(person=>
-            <Link key={person.publicId} href={url(person.publicId,tab.value)}
+            <PanelLink key={person.publicId} href={url(person.publicId,tab)}
               aria-current={selected.id===person.id?"page":undefined}>
               <span aria-hidden="true">{person.displayName.charAt(0).toUpperCase()}</span>{person.displayName}{!person.isActive && " · Inactiva"}
-            </Link>)}</div>
+            </PanelLink>)}</div>
           <small>Zona horaria · <span title={shop.timezone}>{shop.timezone.split("/").at(-1)?.replaceAll("_"," ")}</span></small>
         </nav>
         {owner && view.plan==="unlimited" && <AddProfessional view={view}/>}
@@ -114,14 +110,14 @@ export default async function WorkspacePage({params,searchParams}:{
       </aside>
       <div className="bh-stack" key={selected.publicId}>
         <nav className="bh-tabs" aria-label="Herramientas">
-          {tabs.map(({label,Icon,value})=><Link key={value} href={url(selected.isActive ? selected.publicId : people.find(p=>p.isActive)?.publicId??selected.publicId,value)}
-            aria-current={value===tab.value?"page":undefined}><Icon size={18} aria-hidden="true"/>{label}</Link>)}
+          {tabs.map(({label,Icon,value})=><PanelLink key={value} href={url(selected.isActive ? selected.publicId : people.find(p=>p.isActive)?.publicId??selected.publicId,value)}
+            aria-current={value===tab?"page":undefined}><Icon size={18} aria-hidden="true"/>{label}</PanelLink>)}
         </nav>
-        {tab.value==="calendario" && <Calendar view={view} query={query} user={user}/>}
-        {tab.value==="clientes" && owner && <Customers view={view} query={query} user={user}/>}
-        {tab.value==="servicios" && owner && <Catalog view={view}/>}
-        {tab.value==="horarios" && <Agenda view={view}/>}
-        {tab.value==="disponibilidad" && <Availability view={view} service={param("servicio")} date={date} extra={extra} now={now}/>}
+        {tab==="calendario" && <Calendar view={view} query={query} user={user}/>}
+        {tab==="clientes" && owner && <Customers view={view} query={query} user={user}/>}
+        {tab==="servicios" && owner && <Catalog view={view}/>}
+        {tab==="horarios" && <Agenda view={view}/>}
+        {tab==="disponibilidad" && <Availability view={view} service={param("servicio")} date={date} extra={extra} now={now}/>}
       </div>
     </div>
   </Shell>;

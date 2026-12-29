@@ -176,6 +176,20 @@
       "when": 1766430000000,
       "tag": "0024_platform_metrics",
       "breakpoints": false
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1766431000000,
+      "tag": "0025_admin_read_path",
+      "breakpoints": false
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1766432000000,
+      "tag": "0026_billing_recovery",
+      "breakpoints": false
     }
   ]
 }

@@ -11,7 +11,7 @@ const subscription={id:"abc123",external_reference:ref,collector_id:1,status:"au
   auto_recurring:{frequency:1,frequency_type:"months",currency_id:"ARS",transaction_amount:12500}};
 const invoice={id:42,external_reference:ref,preapproval_id:"abc123",debit_date:new Date().toISOString(),
   currency_id:"ARS",transaction_amount:"12500.00",status:"processed",payment:{id:67,status:"approved"}};
-const payment={id:67,external_reference:ref,collector_id:1,currency_id:"ARS",status:"approved",
+const payment={date_approved:invoice.debit_date,id:67,external_reference:ref,collector_id:1,currency_id:"ARS",status:"approved",
   transaction_amount:12500,live_mode:false,transaction_amount_refunded:0};
 
 it("solo permite pruebas locales con secreto propio",()=>{

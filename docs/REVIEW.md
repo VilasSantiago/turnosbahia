@@ -1,3 +1,94 @@
+## Auditoría independiente pre-publicación en Vercel (suscripciones, métricas, piloto y rendimiento) · 28/12/2026
+
+**Dictamen de Gemini (auditor independiente) — APROBADO CON CONDICIONES PARA PILOTO PRIVADO EN VERCEL · NO APROBADO PARA CIERRE DE `RF-25` NI LANZAMIENTO PÚBLICO (`0 CRITICAL`, `0 HIGH`, `1 MEDIUM`, `1 LOW`).**
+
+- **Base y alcance verificados:** comparación completa contra `170fcba`, incluyendo el commit `5af1ed6` y el árbol de trabajo completo (82 archivos versionados con cambios + 9 archivos nuevos sin seguimiento: `0025_admin_read_path.sql`, `0026_billing_recovery.sql`, `vercel.json`, `loading.tsx` ×2, `navigation-status.tsx`, `panel-link.tsx`, `panel-loading.tsx` y `tests/unit/billing-recovery.test.ts`). Sin cambios en `package.json`/`package-lock.json`. Se aplicaron `differential-review`, `insecure-defaults` (barrido de 6 categorías con 0 hallazgos en runtime web), `supabase-postgres-best-practices` y `vercel-react-best-practices`. No se modificó la implementación ni se desplegó.
+- **Compatibilidad para publicar en Vercel (piloto privado sobre Cloud `0022`):** **apta**, manteniendo `PILOT_PASSWORD` activo, `LOCAL_BILLING_SANDBOX` apagado (fallo fail-fast en `parseRuntimeEnv` y `billingConfig() === null` en Vercel/producción), `SITE_METRICS_ENABLED` apagado (`/api/metrics/entry` → `404`), `EMAIL_TRANSPORT_MODE=disabled` y sin ejecutar `02-cron-jobs.sql` ni migrar `0023`–`0026` en Cloud todavía. `/admin/metricas` detecta la ausencia de `0024` mediante `to_regprocedure(...)` y degrada de forma segura; `admin/establecimientos` y `cuenta/establecimientos` no consultan `private.billing_*` cuando `!billingConfig()`. El único hallazgo `MEDIUM` (`AUD-M01`) queda estrictamente confinado al laboratorio local `0026` y **no** es alcanzable en Vercel ni con fondos reales.
+
+### Hallazgos nuevos
+
+**AUD-M01 · MEDIUM · Cancelar un acuerdo en estado `review` elimina su cuarentena y permite liquidar cuotas posteriores (`0026_billing_recovery.sql` / `billing.tsx`).**
+
+- **Evidencia:** en `src/db/migrations/0026_billing_recovery.sql:29-30` (`private.billing_link`) se admite transicionar `state IN ('pending','active','review')` hacia `'cancelled'`. Además, en `private.billing_reconcile` (`0026_billing_recovery.sql:60-63`), si llega un aviso con `p_cancelled IS NOT NULL` sobre un contrato en `'review'`, ejecuta `billing_link(..., true)` **antes** de verificar `a.state` (`linea 82`) o los registros previos en `audit_logs` (`lineas 66-69`). En PostgreSQL 17 local (sonda transaccional con `BEGIN ... ROLLBACK` sobre `turnosbahia_migrator`): (1) un primer llamado `billing_reconcile(..., p_invoice='9001', p_payment='9001', p_review=true)` dejó `res1=review` y `state1=review`; (2) un segundo llamado con `p_invoice='9002'`, `p_payment='9002'`, `p_review=false`, `p_approved=T-4m` y `p_cancelled=T-1m` devolvió **`res2=paid`**, cambió **`state2=cancelled`** y promovió la suscripción a **`plan_after=pro`**. El mismo paso `'review' → 'cancelled'` también es accesible al titular desde `src/components/management/billing.tsx:46` (`contract.provider_id && contract.state !== "cancelled"`).
+- **Impacto:** rompe la cuarentena de acuerdos disputados (contracargo/reembolso/anomalía): borra el estado `'review'`, desbloquea el índice único `billing_one_agreement` (`WHERE state <> 'cancelled'`) permitiendo abrir otro contrato sin resolver la incidencia, y habilita liquidar otra factura del mismo acuerdo en disputa. No afecta al piloto privado en Vercel (`LOCAL_BILLING_SANDBOX` bloqueado en producción/Vercel), pero bloquea el cierre de `RF-25`.
+- **Corrección:** impedir en `private.billing_link` y en `src/components/management/billing.tsx:46` pasar de `'review'` a `'cancelled'` sin resolución administrativa explícita; en `private.billing_reconcile`, rechazar cualquier acuerdo cuyo estado previo sea `'review'` antes de invocar `billing_link` (conservando `'review'` como estado terminal hasta intervención autorizada).
+- **Aceptación:** prueba de integración en PostgreSQL 17 reproduciendo el orden `review` → aviso/cancelación con `p_cancelled` y segundo pago anterior a la baja: exigir que `state` permanezca `'review'`, la suscripción no cambie de plan y no pueda iniciarse un segundo acuerdo mientras exista una disputa abierta.
+
+**AUD-L01 · LOW · `robots.ts` bloquea `/api/og` mediante `Disallow: /api/` cuando el sitio pase a modo público.**
+
+- **Evidencia:** `src/lib/seo.ts:11,46` define `og:image`/`twitter:image` en `${origin}/api/og`, pero `src/app/robots.ts:24-25` publica `Allow: /` y `Disallow: /api/` (vía `PRIVATE_DISALLOW_PATHS`).
+- **Impacto:** nulo durante el piloto privado (`Disallow: /`); al abrir el sitio al público, rastreadores que respetan `robots.txt` (`Twitterbot`, `Googlebot`, `LinkedInBot`) omitirán la imagen social.
+- **Corrección y aceptación:** declarar `allow: ["/", "/api/og"]` en `src/app/robots.ts` y cubrirlo en `tests/unit/seo-and-auth-templates.test.ts`.
+
+### Revalidación por ID (entregas de Codex sobre `170fcba`)
+
+- **`CONJ-H01`:** **PARCIALMENTE RESUELTO (abrir `AUD-M01`).** La conciliación cronológica de cuotas aprobadas antes de la baja funciona correctamente para acuerdos en `pending`/`active` (probado en `management.test.ts` y `billing-webhook.test.ts`), pero la transición desde `'review'` introdujo la evasión de cuarentena registrada en `AUD-M01`.
+- **`CONJ-M01`:** **RESUELTO.** `private.billing_resume`, `billing_link` idempotente, `billing.tsx` («Retomar alta») y `tests/unit/billing-recovery.test.ts` (`3/3`) cubren interrupciones previas, respuesta perdida y fallo de vinculación sin duplicar acuerdos ni activar plan sin pago.
+- **`CONJ-L01`:** **RESUELTO.** `aggregate.ts` (`visits: number | null`), `dashboard.tsx` y `trend.tsx` distinguen «Sin datos» de `0` antes del primer registro y con captura desactivada (`metrics.test.ts` y `metrics-dashboard.test.ts` en verde).
+- **`PP-H01`:** **RESUELTO EN CÓDIGO.** `02-cron-jobs.sql` fija el origen canónico exacto, valida formato de secreto con `COLLATE "C"` y comprueba tarea/rol en cada invocación.
+- **`PP-M01`:** **MITIGADO EN CÓDIGO, PENDIENTE EN CLOUD.** La guarda de privilegios sobre `net.http_request_queue` falla cerrado si existen roles no autorizados con lectura; sigue pendiente verificar ACL reales de `pg_net` en Supabase Cloud antes de instalar Cron.
+- **`PP-M02` y `PP-M03`:** **RESUELTOS** (`/api/og` libera el slug `opengraph-image`; `/privacidad` y `/terminos` con `force-dynamic` resuelven origen en ejecución; probado en `pilot.spec.ts` en ambos perfiles Chromium; ver detalle menor `AUD-L01` para apertura pública).
+- **`PP-L01` y `PP-L02`:** **RESUELTOS** (documentación coherente, tarjeta social neutra, inicio claro con cambio manual persistente en navegación).
+- **Rendimiento y aislamiento (`0025`, `src/db/context.ts`, `src/modules/identity/session.ts`, `src/modules/catalog/repo.ts`, `vercel.json`):** **APROBADOS SIN REGRESIONES.** `runWithActorContext` conserva `set_config(..., true)` local a la transacción y `READ ONLY REPEATABLE READ` en lecturas; `actorForRender = cache(getAuthenticatedActor)` se limita a renders de página admin mientras todas las Server Actions/Route Handlers llaman a `getAuthenticatedActor()` sin caché; `0025` usa `(SELECT private.is_platform_admin())` bajo `FORCE RLS` con semántica idéntica a `0005`; `loadWorkspace` revalida membresía/RBAC y solo omite lecturas de pestañas inactivas.
+
+### Validación independiente ejecutada (entorno local completo)
+
+- **Estática y build:** `npm run typecheck`, `npm run lint`, `git diff --check`, `npm run db:migrate` (×2 idempotente, 27 migraciones `0000`–`0026`) y `npm run build` standalone sin credenciales: **OK**.
+- **Suite automatizada completa: `402/402` en verde (primera corrida, `0` reintentos, `0` omitidas):**
+  - `npm run test:unit`: **276/276** (`42/42` archivos, incluyendo los `4/4` de `tests/unit/migrator.test.ts` bloqueados en el entorno de Codex).
+  - `npm run test:integration:app`: **84/84** (`13/13` archivos contra PostgreSQL 17 + GoTrue + Mailpit reales).
+  - `npm run test:provider:guarantees`: **3/3**.
+  - `npm run test:recovery`: **4/4**.
+  - `npm run test:e2e -- --workers=1 --retries=0`: **35/35** en **Chromium desktop y mobile** sobre el servidor standalone aislado (incluye MFA + `/admin/metricas`, teclado, GPS sintético, temas y metadatos).
+- **Limitaciones:** no se accedió ni migró Supabase Cloud (`vwxurlhgmhvnieyqswnd`, continúa en `0022`), no se ejecutó `02-cron-jobs.sql` en Cloud, no se validó latencia real de `cle1` en Vercel, y siguen pendientes dominio/DNS (`nic.ar` en autorización), Resend/SMTP, dictamen jurídico (`H-11`) y `R-01` antes del lanzamiento público.
+
+---
+
+## Auditoría conjunta de suscripciones, métricas, piloto y rendimiento · 27/12/2026
+
+**Dictamen de Codex — NO APROBADO PARA CIERRE NI PUBLICACIÓN.** 0 CRITICAL, 1 HIGH, 1 MEDIUM y 1 LOW nuevos. El bloqueo funcional es CONJ-H01. Se mantienen pendientes la validación de Cron en el entorno de destino y la ejecución completa de las pruebas. Los cobros son simulados. No hay evidencia de dinero real afectado.
+
+Revisión solicitada a Codex, que también implementó la entrega. Es una autorrevisión técnica. Queda pendiente el dictamen independiente de §2.4. Base `170fcba`, único commit posterior `5af1ed6` en main y origin/main. Antes de este informe había 82 archivos versionados distintos de la base, incluidos 24 con cambios locales, y 7 nuevos sin seguimiento. Se incluyeron ambas pantallas de carga, tres componentes de navegación, `0025_admin_read_path.sql` y `vercel.json`. Sin cambios de dependencias ni lockfile. Se contrastaron RF-25, RF-26, P1, P2, ADR-025 y los criterios del dictamen anterior con el código, permisos, consumidores y pruebas.
+
+### Hallazgos nuevos
+
+**CONJ-H01 · HIGH · Una cancelación puede hacer que se pierda una cuota aprobada antes de la baja.**
+
+- Evidencia. En `src/modules/subscriptions/billing.ts:81–99` se exige que el contrato siga autorizado al consultar la cuota. Probé el verificador con las mismas respuestas sintéticas de factura procesada y pago aprobado de ARS 12.500, variando solo el estado actual del contrato. Con `authorized` devolvió `paid` y con `cancelled` devolvió `waiting`. En el segundo caso un aviso firmado de prueba recibió HTTP 204 del handler real en `src/app/api/billing/webhook/route.ts:9–15`, que omite la liquidación. La baja está permitida incluso en estado pendiente. En `src/db/migrations/0023_monthly_billing.sql:98–105,117–123,177–194` un contrato cancelado sin período desaparece de la consulta del titular y tampoco admite la liquidación ordinaria.
+- Impacto. Si se aprueba la primera cuota o una renovación, el titular cancela y después llega el aviso, puede perder el período abonado y quedar fuera de las métricas de cuotas. Se incumple RF-25. Los reenvíos siguen viendo el contrato cancelado.
+- Corrección. Registrar de forma idempotente la cuota verificada y conciliar su momento efectivo de aprobación con la baja. Conservar el derecho anterior sin reactivar la renovación. Ante orden incierto o conflicto con otro contrato, guardar el caso para revisión antes de confirmar la recepción. Otra opción es conciliar las cuotas pendientes al confirmar la baja y mantener la misma protección ante avisos tardíos.
+- Aceptación. Ensayar primera cuota y renovación, en ambos órdenes de entrega, con duplicados y concurrencia. Un pago anterior a la baja concede un solo período y un único asiento. Un pago posterior no reactiva el contrato. Una ambigüedad queda visible y recuperable.
+
+**CONJ-M01 · MEDIUM · Un alta interrumpida puede bloquear al local de forma indefinida.**
+
+- Evidencia. `src/modules/subscriptions/actions.ts:43–62` confirma el alta local antes de crear y vincular el contrato externo. Si falla cualquiera de esos dos pasos solo revalida la página. `src/components/management/billing.tsx:32–46` deriva a soporte y exige un identificador externo para cancelar. En PostgreSQL local reproduje el estado persistido `creating` sin identificador con datos sintéticos. El segundo intento de insertar devolvió `23505` por `billing_one_agreement` y la cancelación mediante `billing_link` devolvió `P0002`. La sonda terminó con rollback. Ver `0023_monthly_billing.sql:21–27,91–92,117–138`.
+- Impacto. El local queda sin camino de recuperación en la aplicación y el guard también restringe cambios manuales de plan. ADR-025 ya difiere las altas ambiguas del proveedor real. Este caso también afecta al laboratorio si el emulador cae después del chequeo inicial.
+- Corrección. Permitir reanudar por la misma referencia y reconciliar el resultado antes de habilitar otro contrato. Como alternativa local, habilitar una resolución administrativa auditada cuando se demuestre que no existe el alta externa. Evitar liberar el bloqueo solo por tiempo.
+- Aceptación. Interrumpir antes de la creación, después de la aceptación externa y antes de la vinculación. Recuperar el alta o cerrarla con evidencia, sin duplicar contratos ni activar un plan sin pago.
+
+**CONJ-L01 · LOW · La serie diaria muestra ceros antes de la primera medición.**
+
+- Evidencia. Con primera entrada el 27/12 y cuatro visitas ese día, `src/modules/metrics/aggregate.ts:31–36` devolvió seis ceros y un cuatro para la semana. `src/components/metrics/dashboard.tsx:77–80` y `trend.tsx:24–49` presentan esos ceros en el gráfico y la tabla. El detalle inferior sí advierte desde cuándo hay registros y la tarjeta evita comparar si falta la base inicial.
+- Impacto. La tabla confunde días sin cobertura con días sin visitas. El mínimo de fechas de `0024_platform_metrics.sql` tampoco prueba continuidad si se desactivó y reactivó la captura.
+- Corrección y aceptación. Mostrar «Sin datos» antes del primer registro o recortar la serie y rotular el período parcial. Probar la primera semana, una semana medida con días en cero y la captura desactivada. Para detectar pausas intermedias se necesitaría conocer la cobertura efectiva.
+
+### Revalidación del piloto
+
+- **PP-H01 corregido en el código local.** El despachador verifica el origen exacto, la tarea y la credencial al ejecutar. La integración cubre cambios de configuración, rotación, reinstalación y pausas con dobles.
+- **PP-M01 mitigado, verificación operativa pendiente.** El control de permisos sobre la cola bloquea el ensayo con lectores globales. El caso favorable usa una vista de prueba que excluye dos roles administrados. No acredita las ACL reales de Cloud ni el funcionamiento de las extensiones allí. El Bearer sigue transitando por la cola. Mantener Cron en espera sin excluir roles del control real.
+- **PP-M02 corregido en rutas, aceptación parcial.** La tarjeta de `/api/og` devolvió PNG de 1200 × 630. Sin negocio con ese slug, `/opengraph-image` devolvió HTML 404. La validación del slug pasó. La comprobación de tipo HTML de `tests/e2e/pilot.spec.ts:99–100` también admite ese 404. Para cerrar la evidencia falta dar de alta un local sintético con el slug exacto y comprobar un 200 con su agenda.
+- **PP-M03 verificado localmente.** El standalone compilado sin credenciales utilizó el origen HTTPS de ejecución y la ruta de la tarjeta en privacidad, términos, ingreso y registro. Con contraseña temporal del piloto, las rutas probadas respondieron 401 sin autenticación. Con acceso, robots desautorizó el rastreo y el sitemap tuvo cero ubicaciones. Métricas redirigió sin sesión de aplicación.
+- **PP-L01 y PP-L02 atendidos.** Se contrastaron la documentación de MFA, Cron y apertura del piloto, los textos sobre prestaciones pendientes y la tarjeta genérica. Sin habilitar correo ni cobros.
+
+### Rendimiento, aislamiento y validación
+
+- Se revisaron el contexto transaccional agrupado, la identidad compartida solo durante el render administrativo, la validación de acciones, los filtros por pestaña y profesional, los cupos y las políticas SELECT de `0025`. Las pruebas locales de aislamiento, MFA, reutilización de conexión, agendas y cuotas pasaron. Sin regresión bloqueante identificada en estos recorridos. El recuento de consultas respalda la reducción de viajes a la base. Las medianas de la entrega no se volvieron a medir. La región `cle1` y la latencia real de Vercel siguen sin validar.
+- Typecheck, lint, `git diff --check` y build standalone aislado sin credenciales correctos. Unitarias **265/268**. Tres casos de `tests/unit/migrator.test.ts` fallaron al abrir el IPC de tsx con `listen EPERM`. Repetir el comando original en un entorno compatible.
+- PostgreSQL local, integración **79/79**, garantías del proveedor de Auth **3/3**, recuperación **4/4** y Playwright HTTP **15/15**. Los dos intentos del caso de teclado en escritorio y móvil se detuvieron al iniciar Chromium por MachPort de macOS, antes de las aserciones. Queda pendiente el E2E completo en navegador.
+- Solo se modificó este informe en el repositorio. Sin instalación, commit, push, despliegue, migración de Cloud, ejecución de Cron real ni acceso a servicios de pago. Esperar autorización para corregir y revalidar.
+
+---
+
 ## Continuidad de producción y piloto privado · 27/12/2026
 
 **Dictamen de Codex — NO APROBADO PARA CIERRE.** 0 CRITICAL, 1 HIGH, 3 MEDIUM y 2 LOW. **Dejar pendiente la ejecución de `02-cron-jobs.sql`** hasta corregir y verificar el destino y la protección del Bearer. El piloto sigue privado, sin cobros. No se constató una filtración en producción.

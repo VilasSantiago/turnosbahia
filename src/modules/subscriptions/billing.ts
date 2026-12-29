@@ -33,6 +33,7 @@ const agreementId=z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/);
 const amount=z.union([z.int().positive(),z.string().regex(/^[1-9]\d{0,7}(?:\.00)?$/).transform(Number)]);
 const agreementSchema=z.object({
   id:agreementId,external_reference:z.uuid(),collector_id:numeric,status:z.string(),
+  cancelled_at:z.iso.datetime({offset:true}).nullish(),
   auto_recurring:z.object({frequency:z.literal(1),frequency_type:z.literal("months"),
     transaction_amount:amount,currency_id:z.literal("ARS")}),
 });
@@ -70,7 +71,8 @@ export function gateway(config:Config,send:typeof fetch=fetch){
         back_url:new URL("/cuenta/establecimientos",process.env.APP_URL??"http://localhost:3000").href,
         auto_recurring:{frequency:1,frequency_type:"months",currency_id:"ARS",transaction_amount:ars},
       }));
-      check(result.status==="pending" && result.external_reference===reference && result.collector_id===collector &&
+      check((result.status==="pending" || result.status==="authorized") &&
+        result.external_reference===reference && result.collector_id===collector &&
         result.auto_recurring.transaction_amount===ars && result.init_point===endpoint+"/checkout/"+result.id);
       return {id:result.id,url:result.init_point};
     },
@@ -91,11 +93,19 @@ export function gateway(config:Config,send:typeof fetch=fetch){
       check(sub.id===bill.preapproval_id && sub.collector_id===collector && sub.external_reference===bill.external_reference &&
         sub.auto_recurring.transaction_amount===ars && pay.reference===sub.external_reference && pay.collector===collector &&
         pay.currency==="ARS" && pay.cents===ars*100 && !pay.live);
-      const details={reference:sub.external_reference,agreement:sub.id,payment:pay.payment,ars,invoice:id,debit:bill.debit_date};
+      const approvedAt=z.object({date_approved:z.iso.datetime({offset:true}).nullish()})
+        .parse(rawPayment).date_approved??null;
+      const cancelledAt=sub.status==="cancelled"?sub.cancelled_at??null:null;
+      const details={reference:sub.external_reference,agreement:sub.id,payment:pay.payment,ars,
+        invoice:id,debit:bill.debit_date,approvedAt,cancelledAt};
       if(pay.refunded>0 || ["refunded","charged_back","in_mediation"].includes(pay.status))
         return {...details,state:"review" as const};
-      if(sub.status!=="authorized" || bill.status!=="processed" || bill.payment.status!=="approved" || pay.status!=="approved")
+      if(bill.status!=="processed" || bill.payment.status!=="approved" || pay.status!=="approved")
         return {state:"waiting" as const};
+      // La fecha del pago verificado decide el orden, nunca la llegada del webhook.
+      if(!approvedAt || (sub.status!=="authorized" &&
+          (!cancelledAt || Date.parse(approvedAt)>=Date.parse(cancelledAt))))
+        return {...details,state:"review" as const};
       return {...details,state:"paid" as const};
     },
   };

@@ -4,6 +4,8 @@
 
 - **Última actualización:** 2026-12-27
 - **Responsabilidades del 27/12/2026.** Codex implementa las correcciones y la preparación comercial local. Gemini realiza la auditoría independiente del diferencial. Santiago conserva la aprobación y las decisiones de producto.
+- **[Correcciones de la auditoría conjunta](#correcciones-de-la-auditoría-conjunta)** · `READY_FOR_GEMINI_REVIEW` · `NOT_READY_FOR_PUBLIC_LAUNCH`. Santiago solicitó la revisión a Codex y autorizó las correcciones de CONJ-H01, CONJ-M01 y CONJ-L01. Pendiente dictamen independiente del conjunto y validación completa en navegador. Sin autorización de publicación.
+- **[Rendimiento de los paneles](#rendimiento-de-los-paneles)** · `READY_FOR_GEMINI_REVIEW`. Revisar el conjunto desde `170fcba`, incluido `5af1ed6` y todo el árbol actual. Santiago pidió auditar antes de publicar. No desplegar ni migrar Cloud.
 - **[Métricas de administración](#métricas-de-administración)** · `READY_FOR_GEMINI_REVIEW` con [pruebas locales](#validación-local-con-colima) de RF-26. Pendiente E2E en Chromium.
 - **[Entrega local de suscripciones y correcciones](#suscripciones-y-correcciones-del-piloto)** · `READY_FOR_GEMINI_REVIEW` · `BLOCKED_EXTERNAL` · `NOT_READY_FOR_PUBLIC_LAUNCH`. Base `170fcba`. SQL e integración locales verificados. Cron y E2E en Chromium pendientes. Sin despliegue.
 - **Producción privada verificada (`ae289fd`, CI [#52024115532](https://github.com/VilasSantiago/turnosbahia/actions/runs/52024115532) `345/345` OK):** desplegada en `https://turnosbahia-rho.vercel.app` (Vercel Hobby, HTTP Basic Auth `piloto`, TLS verificado con `DATABASE_CA_BASE64`, `EMAIL_TRANSPORT_MODE=disabled`, Mercado Pago desactivado). Supabase Cloud (`vwxurlhgmhvnieyqswnd`, PostgreSQL 17) inicializado hasta `0022` (`23` migraciones, `25` tablas con `FORCE RLS`, roles separados, `ADR-014` verificado en Cloud, `7` categorías activas, `3` planes, `0` filas en `notification_outbox`). Cuenta única de Santiago promovida a `platform_admin` (`cli.admin.promoted`) y **MFA TOTP principal + respaldo completados y verificados en producción** (`mfa.enroll_initial.verified` 26/12/2026 23:58 UTC y `mfa.enroll_backup.verified` 27/12/2026 00:09 UTC).
@@ -154,6 +156,45 @@ Instaladas con `npm ci --ignore-scripts` (versiones exactas en [package.json](..
 | L-03 | [Decisiones](DECISIONS.md) | **`ADR-014` verificado en Supabase Cloud (`vwxurlhgmhvnieyqswnd`)** con `DATABASE_CA_BASE64` TLS `verify-full`. Pendiente validar portabilidad y alojamiento comercial antes de monetizar. |
 
 ---
+
+## Correcciones de la auditoría conjunta
+
+**27/12/2026 · Codex implementa · Revisión independiente pendiente.** El [dictamen de Codex](REVIEW.md) corresponde al árbol anterior a estas correcciones. Revisar desde `170fcba`, incluido `5af1ed6` y todo el árbol local, con los siete archivos nuevos de rendimiento más `0026_billing_recovery.sql` y `tests/unit/billing-recovery.test.ts`. Sin cambios de dependencias, commit ni despliegue.
+
+- **CONJ-H01.** Se contrasta la aprobación verificada con la baja. La liquidación serializa por local junto con P2, conserva el período abonado una vez y mantiene cancelada la renovación. Los casos ambiguos o con otro acuerdo quedan en `billing.review`. Se probaron ambas secuencias, primera cuota, renovación, simultaneidad, reenvíos y conflictos.
+- **CONJ-M01.** El titular puede retomar un alta interrumpida desde el panel con la misma referencia y precio. El emulador devuelve el mismo checkout y el vínculo admite reintentos del mismo contrato. Se simularon caída previa, respuesta perdida y fallo de vinculación. Ver [límites del emulador](PILOT.md#laboratorio-local-de-suscripciones).
+- **CONJ-L01.** Gráfico y tabla distinguen «Sin datos» de cero antes del primer registro y con captura apagada. Sin comparación al desactivar la captura. El histórico de pausas intermedias sigue sin estar disponible.
+
+**Validación local.** Migración 0026 aplicada con Node y `--import tsx` en PostgreSQL de desarrollo. Reejecución idempotente, permisos comprobados y laboratorio desactivado al terminar. Typecheck, lint, build standalone sin credenciales y diff correctos. Integración 84/84, garantías de Auth 3/3, recuperación 4/4 y Playwright HTTP 15/15. Sondas con emulador en loopback y render del gráfico satisfactorias. Unitarias 273/276, con los tres fallos previos de IPC de tsx por EPERM. En una copia temporal, 4/4 del migrador con Node y `--import tsx`. Chromium no inició por MachPort en el caso de teclado de escritorio y móvil. Repetir comandos originales y E2E completo en un entorno compatible. Continúan pendientes Cron, comprobación del slug de prueba con agenda, latencia de Vercel y requisitos externos del piloto. Sin operaciones en Cloud ni cobros.
+
+## Rendimiento de los paneles
+
+**27/12/2026 · READY_FOR_GEMINI_REVIEW · NOT_READY_FOR_PUBLIC_LAUNCH.** Codex implementa, Gemini audita. Base inmediata `5af1ed6` en main y origin/main al comenzar, sin cambios previos en el árbol. Para la auditoría conjunta comparar con `170fcba` e incluir los archivos sin seguimiento con `git status --short -uall`. Conservar el dictamen anterior. Sin commit, cambios de dependencias, despliegue ni modificaciones en Cloud en este incremento.
+
+- Identidad administrativa compartida por layout y página dentro de un render. Las acciones y los handlers siguen verificando la identidad en cada ejecución. El contexto de actor pasa de seis sentencias a una con parámetros locales a la transacción. El proxy, MFA, el aislamiento de lectura y los permisos de escritura se conservan.
+- `0025_admin_read_path.sql` adelanta la comprobación de administrador AAL2 en dos políticas SELECT equivalentes, con RLS forzada. Solo en PostgreSQL local, dos ejecuciones del migrador, 26 migraciones. El plan de la consulta de conteo de locales y suscripciones redujo la mediana de tres ejecuciones de 46,65 a 1,98 ms. El resultado depende de la distribución de datos y del plan de ejecución.
+- Las métricas agrupan cuatro lecturas y la detección de 0024 en una consulta. El espacio del negocio pide los datos de la pestaña activa. El calendario reutiliza el cupo ya consultado. La confirmación de reservas conserva los controles transaccionales.
+- `PanelLink`, `NavigationStatus` y `PanelLoading` en `src/components/management`, dos archivos `loading.tsx` y formularios GET con navegación interna. Precarga automática limitada a accesos principales. `vercel.json` selecciona una sola región, pendiente de despliegue y comprobación según [PILOT.md](PILOT.md#rendimiento-del-piloto).
+
+### Mediciones de navegación
+
+Build standalone en loopback, Supabase local con datos sintéticos y sesiones de titular y administrador TOTP. Una carga de calentamiento y siete GET secuenciales por página, mediana hasta recibir el HTML completo. Sentencias por carga según diferencia de `pg_stat_statements` para el rol web, solo nivel superior. Los tiempos excluyen hidratación y red de producción. La primera pantalla del administrador no evidenció mejora de tiempo en la muestra. Las pruebas de regresión controlan el número de consultas del contexto y del resumen en lugar de fijar umbrales de milisegundos dependientes de la máquina.
+
+| Pantalla | Antes (ms) | Después (ms) | SQL antes | SQL después |
+| --- | ---: | ---: | ---: | ---: |
+| Administración | 34 | 36 | 29 | 9 |
+| Establecimientos del administrador | 121 | 37 | 30 | 10 |
+| Métricas | 139 | 45 | 35 | 11 |
+| Cuenta | 17 | 14 | 9 | 4 |
+| Mis establecimientos | 32 | 22 | 18 | 8 |
+| Servicios | 46 | 33 | 28 | 14 |
+| Horarios | 35 | 29 | 28 | 14 |
+| Calendario | 44 | 35 | 39 | 16 |
+| Clientes | 39 | 31 | 37 | 15 |
+
+**Validación.** Typecheck, lint, build standalone sin credenciales y diff --check correctos. Integración 79/79, garantías de Auth 3/3, recuperación 4/4 y Playwright HTTP 15/15. En el navegador integrado se probó con un titular sintético el ingreso, el listado, las cinco pestañas, el cambio de fecha, el filtro semanal y el cierre de sesión sin errores de consola. Acceso anónimo a cuatro rutas privadas redirigido con 307. Administración se midió por HTTP con MFA.
+
+**Pendiente para cierre.** Unitarias originales 265/268 por EPERM de IPC en tres casos de tsx. En copia temporal los cuatro casos del migrador pasaron con Node y `--import tsx`. Chromium de Playwright se detuvo en el primer arranque por permisos MachPort. Repetir los comandos originales y los recorridos de escritorio y móvil en un entorno compatible. Auditar especialmente aislamiento tras reutilizar conexiones, AAL1 y AAL2, agendas inactivas, navegación entre profesionales y correspondencia de cupos. Los objetivos de latencia de Vercel quedan sin confirmar hasta un despliegue autorizado.
 
 ## Métricas de administración
 

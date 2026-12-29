@@ -5,7 +5,7 @@ import {
   UserRound,
 } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
+import { PanelLink } from "@/components/management/panel-link";
 import { BrandMark } from "@/components/brand/logo";
 import {
   ChangePasswordForm,
@@ -45,14 +45,14 @@ export default async function AccountPage({
     <div className="min-h-screen bg-background">
       <header className="border-b border-border bg-card">
         <div className="mx-auto flex w-full max-w-4xl items-center justify-between gap-4 px-5 py-4 sm:px-8">
-          <Link
+          <PanelLink
             href="/"
             className="inline-flex items-center gap-2 text-base font-semibold tracking-tight text-foreground focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             translate="no"
           >
             <BrandMark className="h-7 w-7 shrink-0 text-primary" />
             <span>Turnos&nbsp;Bahía</span>
-          </Link>
+          </PanelLink>
 
           <form action={logoutAction}>
             <Button
@@ -86,9 +86,9 @@ export default async function AccountPage({
           </p>
 
           {actor.platformRole === "user" && (
-            <Link href="/cuenta/establecimientos" className="inline-flex min-h-11 items-center rounded-xl bg-[#2454EE] px-5 font-semibold text-white hover:underline">
+            <PanelLink href="/cuenta/establecimientos" prefetch="auto" className="inline-flex min-h-11 items-center rounded-xl bg-[#2454EE] px-5 font-semibold text-white hover:underline">
               Mis establecimientos
-            </Link>
+            </PanelLink>
           )}
 
           {showMfaInconsistentBanner ? (
@@ -136,12 +136,12 @@ export default async function AccountPage({
                           : "Configurá tu autenticador TOTP obligatorio para habilitar el panel de administración."}
                 </p>
               </div>
-              <Link
+              <PanelLink
                 href="/admin"
                 className="inline-flex h-9 items-center rounded-md bg-primary px-3.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 Ir al panel admin
-              </Link>
+              </PanelLink>
             </div>
           ) : null}
         </section>

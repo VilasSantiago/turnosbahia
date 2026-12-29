@@ -107,3 +107,16 @@ it("sincroniza los canales, destinos y gastos permitidos con las restricciones d
   }
   expect(migration).not.toMatch(/client_name|client_email|client_phone|client_dni|GRANT SELECT/i);
 });
+
+it("distingue días sin cobertura, días medidos sin visitas y captura apagada",async()=>{
+  const {aggregate}=await import("@/modules/metrics/aggregate");
+  const period=reportRange("7","2026-12-27",new Date("2026-12-27T12:00Z"));
+  const data={volume:[],activeShops:0,expenses:[],expenseCount:0,ars:0,usd:0,converted:0,
+    firstEntry:period.end,traffic:[{day:period.end,channel:"qr" as const,landing:"profile" as const,hits:4}]};
+  expect(aggregate(data,period,true).days.map(d=>d.visits)).toEqual([null,null,null,null,null,null,4]);
+  const full={...data,firstEntry:period.start};
+  expect(aggregate(full,period,true).days[1]?.visits).toBe(0);
+  expect(aggregate(full,period,false).days[1]?.visits).toBeNull();
+  expect(aggregate(full,period,false).days.at(-1)?.visits).toBe(4);
+  expect(aggregate({...full,firstEntry:null,traffic:[]},period,true).days.every(d=>d.visits===null)).toBe(true);
+});

@@ -49,21 +49,14 @@ export async function runWithActorContext<
   }
 
   return db.transaction(async (tx) => {
-    await tx.execute(sql`SET LOCAL statement_timeout = '5s'`);
-    await tx.execute(
-      sql`SELECT set_config('request.jwt.claim.sub', ${context.userId}, true)`,
-    );
-    await tx.execute(
-      sql`SELECT set_config('request.jwt.claim.role', ${jwtRole}, true)`,
-    );
-    await tx.execute(sql`SELECT set_config('app.actor_aal', ${aal}, true)`);
-    await tx.execute(
-      sql`SELECT set_config('app.portal_identity_id', '', true)`,
-    );
-    await tx.execute(
-      sql`SELECT set_config('app.worker_scope', '', true)`,
-    );
-
+    // Una única ida al pooler. Todas las variables siguen siendo locales a esta transacción.
+    await tx.execute(sql`SELECT
+      set_config('statement_timeout', '5s', true),
+      set_config('request.jwt.claim.sub', ${context.userId}, true),
+      set_config('request.jwt.claim.role', ${jwtRole}, true),
+      set_config('app.actor_aal', ${aal}, true),
+      set_config('app.portal_identity_id', '', true),
+      set_config('app.worker_scope', '', true)`);
     return fn(tx);
   }, readSnapshot ? { isolationLevel: "repeatable read", accessMode: "read only" } : undefined);
 }

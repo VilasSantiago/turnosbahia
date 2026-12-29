@@ -1,4 +1,5 @@
-import Link from "next/link";
+import Form from "next/form";
+import { PanelLink } from "@/components/management/panel-link";
 import { CalendarDays, CalendarCheck2, ChartColumn, Store, UserRoundPlus } from "lucide-react";
 import { NetworkSummary, number, percent } from "./network";
 import { getRuntimeEnv } from "@/lib/env";
@@ -22,18 +23,19 @@ function Change({value,before}:{value:number;before:number}){
 export function Dashboard({data,period}:{data:Businesses;period:Range}){
   const {recent,prior}=dailySeries(period,data.registrations,data.events);
   const stats=totals(recent),before=totals(prior);
-  const report=data.metrics?aggregate(data.metrics,period):null;
-  const viewVisits=!!report && (process.env.SITE_METRICS_ENABLED==="1" || report.visits>0) && !!data.metrics?.firstEntry && data.metrics.firstEntry<=period.end;
+  const captureEnabled=process.env.SITE_METRICS_ENABLED==="1";
+  const report=data.metrics?aggregate(data.metrics,period,captureEnabled):null;
+  const viewVisits=!!report && (captureEnabled || report.visits>0) && !!data.metrics?.firstEntry && data.metrics.firstEntry<=period.end;
   const cancelled=stats.clientCancelled+stats.shopCancelled;
   return <div className="mt-board">
     <div className="bh-between mt-title">
       <h1>Métricas</h1>
       <nav className="mt-seg" aria-label="Duración del período">
-        {periods.map(days=><Link key={days} prefetch={false}
+        {periods.map(days=><PanelLink key={days} prefetch={false}
           href={path+"?dias="+days+(period.end===period.today?"":"&hasta="+period.end)}
           aria-current={days===period.days?"page":undefined}>
           {days===1?(period.end===period.today?"Hoy":"1 día"):days+" días"}
-        </Link>)}
+        </PanelLink>)}
       </nav>
     </div>
     <div className="bh-between mt-filters">
@@ -42,13 +44,13 @@ export function Dashboard({data,period}:{data:Businesses;period:Range}){
         <p>Comparado con {display(period.previous)}{period.days>1?" – "+display(shiftDay(period.start,-1)):""}
           {period.end===period.today && " · Hoy todavía está en curso"}</p>
       </div>
-      <form method="get" action={path}>
+      <Form action={path} prefetch={false}>
         <input type="hidden" name="dias" value={period.days}/>
         <label>Hasta<input name="hasta" type="date" defaultValue={period.end} key={period.end}
           min="2000-01-01" max={period.today} required/></label>
         <button className="bh-button" type="submit">Consultar</button>
-        {period.end!==period.today && <Link className="bh-back" href={path+"?dias="+period.days}>Hoy</Link>}
-      </form>
+        {period.end!==period.today && <PanelLink className="bh-back" href={path+"?dias="+period.days}>Hoy</PanelLink>}
+      </Form>
     </div>
     <section className="mt-strip" aria-label="Indicadores principales">
       <div><span><Store aria-hidden="true"/>Negocios aprobados</span>
@@ -63,7 +65,7 @@ export function Dashboard({data,period}:{data:Businesses;period:Range}){
     {report && <section className="mt-strip mt-highlight" aria-label="Tráfico y actividad comercial">
       <div><span>Entradas al sitio</span>
         <strong>{viewVisits?number(report.visits):"—"}</strong>
-        {viewVisits && data.metrics?.firstEntry && data.metrics.firstEntry<=period.previous?
+        {viewVisits && captureEnabled && data.metrics?.firstEntry && data.metrics.firstEntry<=period.previous?
           <Change value={report.visits} before={report.priorVisits}/>:<small>Sin comparación completa</small>}</div>
       <div><span>Confirmados y atendidos</span><strong>{number(report.now.booked)}</strong>
         <Change value={report.now.booked} before={report.previous.booked}/></div>
@@ -75,7 +77,7 @@ export function Dashboard({data,period}:{data:Businesses;period:Range}){
     {!report && <p className="bh-note">Falta habilitar las consultas de tráfico, importes y gastos en la base de datos.</p>}
     <Trend key={String(viewVisits)+String(!!report)} measured={viewVisits} booked={!!report}
       rows={recent.map(({day,created,signups,completed},i)=>({day,created,signups,completed,
-        visits:report?.days[i]?.visits??0,booked:report?.days[i]?.booked??0}))}/>
+        visits:report?.days[i]?.visits??null,booked:report?.days[i]?.booked??0}))}/>
     {report && data.metrics && <Traffic report={report} period={period} firstEntry={data.metrics.firstEntry}/>}
     {report && data.metrics && <div className="mt-split">
       <BookingValue report={report} shops={data.metrics.activeShops}/>

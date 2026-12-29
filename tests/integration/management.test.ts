@@ -18,7 +18,7 @@ import {
 import { saveCost,voidCost } from "@/modules/metrics/expense.repo";
 import { businesses } from "@/modules/metrics/businesses.repo";
 import { reportRange } from "@/modules/metrics/summary";
-import { catalog, current, link, publish, settle, start } from "@/modules/subscriptions/billing.repo";
+import { catalog, current, link, publish, resume, settle, start } from "@/modules/subscriptions/billing.repo";
 import { loadWorkspace, mutateCatalog } from "@/modules/catalog/repo";
 import { ensureProfileForUser } from "@/modules/identity/profiles.repo";
 import type { AccountIdentity } from "@/modules/identity/rbac";
@@ -282,7 +282,13 @@ describe("Fase 2.5 · administración y P2", () => {
     const shop=await createEstablishmentWithOwner(db,{actor:owner,input:input()});
     const current=await row(shop.slug);
     await moderate(db,admin,{establishmentId:String(shop.establishmentId),version:current.version,from:current.status,to:"approved"});
-    const after=await businesses(db,admin,period);
+    const statements:string[]=[];
+    const measured=drizzle(app,{schema,logger:{logQuery(text){statements.push(text);}}});
+    const after=await businesses(measured,admin,period);
+    // Contexto local, resumen y desglose opcional. Se mide el SQL de la aplicación por separado del aislamiento.
+    expect(statements[0]).toMatch(/set transaction isolation level repeatable read read only/i);
+    expect(statements.slice(1)).toHaveLength(3);
+    expect(after.registrations.reduce((n,r)=>n+r.count,0)).toBe(before.registrations.reduce((n,r)=>n+r.count,0)+1);
     expect(after.network.approved).toBe(before.network.approved+1);
     expect(after.network.free).toBe(before.network.free+1);
     expect(JSON.stringify(after)).not.toContain(shop.slug);
@@ -320,14 +326,19 @@ describe("Fase 2.5 · administración y P2", () => {
     expect((await businesses(db,admin,period)).metrics!.expenseCount).toBe(before.metrics!.expenseCount);
   });
 
-  it("suscripción local · consentimiento, aislamiento, pago concurrente y baja al cierre P2",async()=>{
+  async function laboratory(run:()=>Promise<void>){
     const url=new URL(parseMigrationEnv(process.env).DATABASE_MIGRATION_URL);
     if(!["localhost","127.0.0.1"].includes(url.hostname) || url.port!=="54322")throw new Error("Solo integración local");
     const [existing]=await migrator`select 1 from private.billing_sandbox`;
     if(existing)throw new Error("Usar una base de integración sin el laboratorio interactivo habilitado");
     const [gate]=await migrator`insert into private.billing_sandbox values(true) on conflict do nothing returning enabled`;
     if(!gate)throw new Error("El laboratorio ya está en uso");
-    try {
+    try { await run(); } finally {
+      await migrator`delete from private.billing_sandbox where enabled=true`;
+    }
+  }
+
+  it("suscripción local · consentimiento, aislamiento, pago concurrente y baja al cierre P2",()=>laboratory(async()=>{
       const shop=await createEstablishmentWithOwner(db,{actor:owner,input:input()});
       const before=await row(shop.slug);
       const id=String(shop.establishmentId);
@@ -351,7 +362,7 @@ describe("Fase 2.5 · administración y P2", () => {
       await publish(db,admin,{...published,ars:20000});
       const nextId=()=>String(BigInt("0x"+randomUUID().replaceAll("-","").slice(0,15)));
       const debit=new Date(Date.now()-250).toISOString();
-      const bill={reference:ref,agreement,invoice:nextId(),payment:nextId(),ars:18000,debit,state:"paid" as const};
+      const bill={reference:ref,agreement,invoice:nextId(),payment:nextId(),ars:18000,debit,approvedAt:debit,cancelledAt:null,state:"paid" as const};
       await expect(settle(db,{...bill,ars:20000})).rejects.toThrow();
       await expect(settle(db,{...bill,agreement:randomUUID()})).rejects.toThrow();
       const results=await Promise.all([settle(db,bill),settle(db,bill)]);
@@ -362,7 +373,7 @@ describe("Fase 2.5 · administración y P2", () => {
         paid_until=now() where ref=${ref}`;
       await migrator`update public.establishment_subscriptions set current_period_start=now()-interval '1 month',
         current_period_end=now() where establishment_id=${id}`;
-      const renewal={...bill,invoice:nextId(),payment:nextId(),debit:new Date().toISOString()};
+      const renewal={...bill,invoice:nextId(),payment:nextId(),debit:new Date().toISOString(),approvedAt:new Date().toISOString()};
       expect(await settle(db,renewal)).toBe("paid");
       expect(await settle(db,bill)).toBe("duplicate");
       await link(db,ref,agreement,true);
@@ -373,8 +384,94 @@ describe("Fase 2.5 · administración y P2", () => {
         current_period_end=now() where establishment_id=${id}`;
       await applyReduction(db,admin,{establishmentId:id,requestId:paid.requestId!});
       expect((await row(shop.slug)).plan).toBe("free");
-    } finally {
-      if(gate)await migrator`delete from private.billing_sandbox where enabled=true`;
+  }));
+
+  async function newContract(){
+    const shop=await createEstablishmentWithOwner(db,{actor:owner,input:input()});
+    const before=await row(shop.slug);
+    const id=String(shop.establishmentId);
+    await moderate(db,admin,{establishmentId:id,version:before.version,from:before.status,to:"approved"});
+    const revision=(await catalog(db)).find(p=>p.plan==="pro")?.revision??null;
+    await publish(db,admin,{plan:"pro",revision,ars:12500});
+    const price=(await catalog(db)).find(p=>p.plan==="pro")!;
+    const choice={...price,shop:id,accept:"yes" as const};
+    const ref=await start(db,owner,choice);
+    return {id,slug:shop.slug,ref,choice,agreement:randomUUID()};
+  }
+
+  it("retoma solo el alta propia con el precio aceptado y vincula una vez",()=>laboratory(async()=>{
+    const {id,ref,choice,agreement,slug}=await newContract();
+    await publish(db,admin,{plan:"pro",revision:choice.revision,ars:20000});
+    await expect(resume(db,other,id,ref)).rejects.toThrow();
+    await expect(resume(db,owner,id,randomUUID())).rejects.toThrow();
+    await expect(resume(db,owner,id,ref)).resolves.toMatchObject({plan:"pro",ars:12500});
+    await Promise.all([link(db,ref,agreement),link(db,ref,agreement)]);
+    await expect(link(db,ref,randomUUID())).rejects.toThrow();
+    expect((await current(db,owner,id))?.provider_id).toBe(agreement);
+    expect((await row(slug)).plan).toBe("free");
+    await link(db,ref,agreement,true);
+    await expect(resume(db,owner,id,ref)).rejects.toThrow();
+  }));
+
+  const nextId=()=>String(BigInt("0x"+randomUUID().replaceAll("-","").slice(0,15)));
+  it.each(["primera","renovación"])("conserva la cuota anterior a la baja aunque el aviso llegue tarde · %s",kind=>laboratory(async()=>{
+    const {id,ref,agreement,slug}=await newContract();
+    await link(db,ref,agreement);
+    const debit=new Date(Date.now()-100).toISOString();
+    const bill={reference:ref,agreement,ars:12500,debit,approvedAt:debit,cancelledAt:null,
+      invoice:nextId(),payment:nextId(),state:"paid" as const};
+    if(kind==="renovación"){
+      expect(await settle(db,bill)).toBe("paid");
+      await migrator`update private.billing_agreements set accepted_at=accepted_at-interval '1 month',
+        paid_until=now() where ref=${ref}`;
+      await migrator`update private.billing_invoices set debit=debit-interval '1 month' where ref=${ref}`;
+      await migrator`update public.establishment_subscriptions set current_period_start=now()-interval '1 month',
+        current_period_end=now() where establishment_id=${id}`;
     }
-  });
+    const late={...bill,invoice:nextId(),payment:nextId(),cancelledAt:new Date().toISOString()};
+    await link(db,ref,agreement,true);
+    expect((await Promise.all([settle(db,late),settle(db,late)])).sort()).toEqual(["duplicate","paid"]);
+    expect((await row(slug)).plan).toBe("pro");
+    const paid=await current(db,owner,id);
+    expect(paid).toMatchObject({state:"cancelled",paid_until:expect.anything()});
+    const after={...late,invoice:nextId(),payment:nextId(),approvedAt:late.cancelledAt};
+    expect(await settle(db,after)).toBe("review");
+    expect(await settle(db,after)).toBe("review");
+    expect(await current(db,owner,id)).toEqual(paid);
+    const [counts]=await migrator`select count(*) filter(where action='billing.paid')::int paid,
+      count(*) filter(where action='billing.review')::int review from public.audit_logs where establishment_id=${id}`;
+    expect(counts).toMatchObject({paid:kind==="primera"?1:2,review:1});
+  }));
+
+  it("serializa la baja y la liquidación simultáneas sin reanudar débitos",()=>laboratory(async()=>{
+    const {id,ref,agreement,slug}=await newContract();
+    await link(db,ref,agreement);
+    const debit=new Date(Date.now()-100).toISOString();
+    const bill={reference:ref,agreement,ars:12500,debit,approvedAt:debit,cancelledAt:new Date().toISOString(),
+      invoice:nextId(),payment:nextId(),state:"paid" as const};
+    const [result]=await Promise.all([settle(db,bill),link(db,ref,agreement,true)]);
+    expect(result).toBe("paid");
+    expect(await settle(db,bill)).toBe("duplicate");
+    expect((await row(slug)).plan).toBe("pro");
+    expect((await current(db,owner,id))?.state).toBe("cancelled");
+    const [events]=await migrator`select count(*)::int n from public.audit_logs
+      where establishment_id=${id} and action='billing.cancelled'`;
+    expect(events?.n).toBe(1);
+  }));
+
+  it("un aviso del contrato anterior no reemplaza otro contrato del local",()=>laboratory(async()=>{
+    const {id,ref,agreement,choice,slug}=await newContract();
+    await link(db,ref,agreement);
+    const debit=new Date(Date.now()-100).toISOString();
+    const cancelledAt=new Date().toISOString();
+    await link(db,ref,agreement,true);
+    const replacement=await start(db,owner,choice);
+    expect(await settle(db,{reference:ref,agreement,ars:12500,debit,approvedAt:debit,cancelledAt,
+      invoice:nextId(),payment:nextId(),state:"paid"})).toBe("review");
+    expect((await current(db,owner,id))?.ref).toBe(replacement);
+    expect((await row(slug)).plan).toBe("free");
+    const newId=randomUUID();
+    await link(db,replacement,newId);
+    await link(db,replacement,newId,true);
+  }));
 });

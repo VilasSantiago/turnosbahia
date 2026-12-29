@@ -1,7 +1,7 @@
 import { Subscription } from "@/components/management/billing";
 import { billingConfig } from "@/modules/subscriptions/billing";
 import { catalog, current } from "@/modules/subscriptions/billing.repo";
-import Link from "next/link";
+import { PanelLink } from "@/components/management/panel-link";
 import { redirect } from "next/navigation";
 import { Plus, Store } from "lucide-react";
 import { BackLink, formatDate, planNames, Shell, Skyline, statuses } from "@/components/management/bahia";
@@ -34,7 +34,7 @@ export default async function MyShopsPage({searchParams}:{searchParams:Promise<{
     {mp==="error" && <p role="alert">No se pudo completar la vinculación. Volvé a iniciar el proceso en tu local.</p>}
     <div className="bh-hero">
       <div><h1>Mis establecimientos</h1>
-        <Link className="bh-button" href="/cuenta/establecimientos/nuevo"><Plus size={18} aria-hidden="true"/>Sumá tu negocio</Link>
+        <PanelLink className="bh-button" href="/cuenta/establecimientos/nuevo"><Plus size={18} aria-hidden="true"/>Sumá tu negocio</PanelLink>
       </div><Skyline/>
     </div>
     <div className="bh-stack">
@@ -47,9 +47,9 @@ export default async function MyShopsPage({searchParams}:{searchParams:Promise<{
           <span className="bh-tag" data-status={shop.moderationStatus}>{statuses[shop.moderationStatus]}</span>
         </div>
         <p>/{shop.slug} · Plan {planNames[shop.planCode]} · {shop.role === "owner" ? "Titular" : "Personal"}</p>
-        <Link className="bh-button bh-secondary" href={`/cuenta/establecimientos/${shop.publicId}`}>
+        <PanelLink className="bh-button bh-secondary" prefetch="auto" href={`/cuenta/establecimientos/${shop.publicId}`}>
           {shop.role === "owner" ? "Servicios y agenda" : "Mi agenda"}
-        </Link>
+        </PanelLink>
         {shop.moderationStatus === "pending_review" && <p>Recibimos la solicitud. Tu establecimiento está en revisión.</p>}
         {prices && shop.role==="owner" && (contract || (shop.moderationStatus==="approved" && shop.planCode==="free")) &&
           <Subscription shop={String(shop.establishmentId)} prices={prices} contract={contract}/>}

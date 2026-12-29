@@ -43,7 +43,14 @@ const server=createServer(async(req,res)=>{
     if(req.method==="POST" && req.url==="/preapproval"){
       const ref=body.external_reference;
       if(!/^[a-f0-9-]{36}$/.test(ref) || !Number.isSafeInteger(body.auto_recurring?.transaction_amount))return fail();
-      const code=randomUUID();
+      // La referencia ya aceptada identifica un único checkout, incluso al reintentar.
+      const code=sign("preapproval:"+ref);
+      const existing=agreements.get(code);
+      if(existing){
+        if(existing.auto_recurring.transaction_amount!==body.auto_recurring.transaction_amount ||
+            existing.status==="cancelled")return fail();
+        return send(existing);
+      }
       const data={id:code,status:"pending",collector_id:1,external_reference:ref,
         auto_recurring:body.auto_recurring,init_point:"http://127.0.0.1:41982/checkout/"+code};
       agreements.set(code,data);
@@ -51,6 +58,7 @@ const server=createServer(async(req,res)=>{
       return send(data);
     }
     if(req.method==="PUT" && req.url==="/preapproval/"+id && sub && body.status==="cancelled"){
+      sub.cancelled_at??=new Date().toISOString();
       sub.status="cancelled";
       return send(sub);
     }
@@ -69,9 +77,11 @@ cli.on("line",async line=>{
     invoice=String(randomInt(1,2**46));
     const payment=String(randomInt(1,2**46));
     const details={external_reference:sub.external_reference,currency_id:"ARS",transaction_amount:sub.auto_recurring.transaction_amount};
-    invoices.set(invoice,{...details,id:invoice,preapproval_id:id,debit_date:new Date().toISOString(),
+    const approvedAt=new Date().toISOString();
+    invoices.set(invoice,{...details,id:invoice,preapproval_id:id,debit_date:approvedAt,
       payment:{id:payment,status:"approved"},status:"processed"});
-    payments.set(payment,{...details,id:payment,collector_id:1,transaction_amount_refunded:0,status:"approved",live_mode:false});
+    payments.set(payment,{...details,id:payment,collector_id:1,transaction_amount_refunded:0,
+      status:"approved",date_approved:approvedAt,live_mode:false});
     console.log("Para reenviar el mismo evento escribí repetir",invoice);
   }else if(op!=="repetir" || !invoices.has(invoice))return console.log("Usá pagar o repetir con el identificador indicado.");
   const ts=Date.now(),rid=randomUUID();

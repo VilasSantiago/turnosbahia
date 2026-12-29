@@ -28,6 +28,15 @@ export function start(db:RuntimeDb,actor:ActorTransactionContext,input:z.infer<t
   });
 }
 
+export function resume(db:RuntimeDb,actor:ActorTransactionContext,shop:string,ref:string){
+  return runWithActorContext(db,actor,async tx=>{
+    const [row]=await tx.execute<Pick<Price,"plan"|"ars">>(sql`
+      select * from private.billing_resume(${shop}::bigint,${ref}::uuid)`);
+    if(!row)throw new Error("Alta no disponible");
+    return row;
+  });
+}
+
 export function current(db:RuntimeDb,actor:ActorTransactionContext,shop:string){
   return runWithActorContext(db,actor,async tx=>{
     const [row]=await tx.execute<Contract>(sql`select * from private.billing_current(${shop}::bigint)`);
@@ -43,9 +52,10 @@ export function link(db:RuntimeDb,ref:string,provider:string,cancel=false){
 
 export function settle(db:RuntimeDb,item:Settlement){
   return runWithPaymentContext(db,async tx=>{
-    const [row]=await tx.execute<{result:string}>(sql`select private.billing_settle(
+    const [row]=await tx.execute<{result:string}>(sql`select private.billing_reconcile(
       ${item.reference}::uuid,${item.agreement},${item.invoice},${item.payment},${item.ars}::integer,
-      ${item.debit}::timestamptz,${item.state==="review"}) as result`);
+      ${item.debit}::timestamptz,${item.state==="review"},${item.approvedAt}::timestamptz,
+      ${item.cancelledAt}::timestamptz) as result`);
     if(!row)throw new Error("Factura sin verificar");
     return row.result;
   });

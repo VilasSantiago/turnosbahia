@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { PanelLink } from "@/components/management/panel-link";
 import { ArrowUpRight } from "lucide-react";
 import { planNames } from "@/components/management/bahia";
 import type { Businesses } from "@/modules/metrics/businesses.repo";
@@ -33,12 +33,12 @@ export function NetworkSummary({network:n,categories}:Pick<Businesses,"network"|
     <section className="bh-card">
       <div className="bh-between">
         <h2>Negocios adheridos</h2>
-        <Link href="/admin/establecimientos" className="bh-back">Gestionar <ArrowUpRight size={16} aria-hidden="true"/></Link>
+        <PanelLink href="/admin/establecimientos" className="bh-back">Gestionar <ArrowUpRight size={16} aria-hidden="true"/></PanelLink>
       </div>
       <p>Estado actual de todos los establecimientos</p>
       <dl>{([["approved","Aprobados",n.approved],["pending_review","En revisión",n.pending],
         ["suspended","Suspendidos",n.suspended],["rejected","Rechazados",n.rejected]] as const).map(([key,label,count])=>
-        <div className="mt-line" key={key}><dt><Link href={"/admin/establecimientos?estado="+key}>{label}</Link></dt><dd>{number(count)}</dd></div>)}</dl>
+        <div className="mt-line" key={key}><dt><PanelLink href={"/admin/establecimientos?estado="+key}>{label}</PanelLink></dt><dd>{number(count)}</dd></div>)}</dl>
       {n.unpaid>0 && <p>{number(n.unpaid)} aprobados sin plan vigente.</p>}
       {n.due>0 && <p role="status">{number(n.due)} cambios de plan pendientes después del cierre.</p>}
       <h3>Rubros con más negocios aprobados</h3>

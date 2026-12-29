@@ -22,6 +22,12 @@ El alcance autorizado es de pruebas privadas en https://turnosbahia-rho.vercel.a
   - **Supabase Cron aprobado, instalación pendiente de Santiago.** Mantener en pausa hasta validar [02-cron-jobs.sql](../supabase/bootstrap/02-cron-jobs.sql) en una base aislada y obtener revisión favorable. Solo el rol postgres del SQL Editor instala las tareas. Ver el procedimiento más abajo.
   - *Programador externo (`cron-job.org`, gratis):* útil como respaldo o monitor externo de `/api/health` con alertas por correo si falla `200`.
 
+## Rendimiento del piloto
+
+El archivo local `vercel.json` propone `cle1` para las funciones del próximo despliegue. Corresponde a `us-east-2`, región comprobada de `turnosbahia-prod` el 27/12/2026. Se usa una única región, compatible con Hobby. Referencias de Vercel sobre [regiones](https://vercel.com/docs/regions) y [configuración](https://vercel.com/docs/functions/configuring-functions/region). Revisar esta elección si se mueve la base. La región efectiva del despliegue actual no se comprobó.
+
+Tras la auditoría y con autorización separada para publicar y migrar, comprobar el estado real de las migraciones antes de aplicar pendientes. La optimización de lectura de 0025 solo entra en vigor en las bases que la tengan aplicada. Mantener el piloto privado y los cobros desactivados. Verificar en Vercel la región efectiva y comparar los mismos recorridos autenticados antes y después, separando primera visita de navegación repetida. Medir desde el clic hasta la primera señal de carga y hasta el contenido utilizable en móvil y escritorio. No registrar cookies, identificadores de clientes ni parámetros privados. Las [mediciones locales](STATUS.md#mediciones-de-navegación) son una referencia del trabajo del servidor.
+
 ## Instalación pendiente de Cron
 
 **Mantener en pausa.** En Supabase local el 27/12/2026, `supabase_etl_admin` y `supabase_read_only_user` heredaban lectura global mediante `pg_read_all_data`. El control de seguridad rechazó la cola simulada incluso sin concesiones directas. Esto no determina los permisos de Cloud. No excluir roles del control ni cambiar membresías administradas para forzar la instalación. Antes de introducir un secreto, comprobar los permisos de la cola real en un entorno aislado con las extensiones. Si persiste el acceso, conservar la pausa y revisar el mecanismo de autenticación.
@@ -33,13 +39,15 @@ El alcance autorizado es de pruebas privadas en https://turnosbahia-rho.vercel.a
 
 ## Laboratorio local de suscripciones
 
-Solo usar datos sintéticos. La migración `0023` no habilita cobros. Este laboratorio no se configura en Vercel ni en la base Cloud.
+Solo usar datos sintéticos. Aplicar hasta `0026` antes de probar la recuperación de altas y las cuotas tardías. Las migraciones no habilitan cobros. Este laboratorio no se configura en Vercel ni en la base Cloud.
 
 1. En una base de desarrollo aislada con las migraciones aplicadas, el migrador local habilita la prueba con `INSERT INTO private.billing_sandbox(enabled) VALUES(true) ON CONFLICT DO NOTHING;`. Usar una base de integración separada para las suites automatizadas.
 2. Usar APP_URL HTTP en localhost o 127.0.0.1, PostgreSQL y Supabase locales, correo desactivado, sin credenciales de proveedor ni clave de piloto. En la terminal de desarrollo exportar `LOCAL_BILLING_SANDBOX=1` y generar un secreto efímero independiente con `export BILLING_TEST_SECRET="$(openssl rand -hex 32)"`. Iniciar `npm run dev &` y en esa misma terminal `node --env-file=.env.local scripts/billing-simulator.mjs`.
 3. En Administración → Establecimientos publicar los importes en pesos enteros. Con otra cuenta titular confirmada y un local Free aprobado, ir a Mis establecimientos. Aceptar el monto y la renovación. Al volver del checkout sin pagar debe seguir Free.
 4. En la terminal del emulador usar el comando `pagar` indicado y recargar el panel. Usar `repetir` con el identificador indicado y comprobar que el cierre permanezca igual. Cambiar la tarifa publicada y verificar que se respete la aceptada. Cancelar la renovación desde el panel antes de cerrar el emulador. El vencimiento y la segunda cuota se ensayan con fixtures de integración.
-5. El emulador mantiene los recursos en memoria. Ante una interrupción durante el alta o una respuesta incierta, revisar el contrato antes de reintentar. Nunca generar una segunda autorización ni activar a mano a partir del retorno. Deshabilitar el laboratorio al terminar, retirar las variables y la fila de habilitación en la base aislada. No reutilizar el secreto.
+5. Si se interrumpe el alta, recuperar el emulador con el mismo secreto de la sesión y usar **Retomar alta** en Mis establecimientos. El servidor vuelve a comprobar titular, local aprobado y plan Free. Recupera la referencia y el importe originales aunque cambie la tarifa. Una respuesta de checkout por sí sola nunca activa el plan.
+6. Para ensayar un aviso tardío, interrumpir el receptor local al simular el pago, reiniciar la web, cancelar la renovación y usar `repetir` con el identificador de esa factura. Comprobar que quede un solo período abonado con renovación cancelada. Si las fechas son ambiguas o hay otro contrato, buscar `billing.review` en el registro de auditoría. Conciliar la referencia, la factura y el pago de prueba antes de intervenir.
+7. El emulador mantiene los datos en memoria. El reinicio con la misma clave permite reproducir la identidad del checkout durante el alta, pero pierde las facturas y los pagos simulados. No reiniciar el emulador entre el pago y el reenvío. Al terminar, deshabilitar el laboratorio, retirar las variables y la fila de habilitación en la base aislada. No reutilizar el secreto.
 
 ## Backups, RPO/RTO, monitoreo y rollback (Etapa 8)
 
@@ -126,7 +134,7 @@ Acceso en Administración → Ver métricas, ruta `/admin/metricas`. Se requiere
 
 ### Preparación y validación local
 
-1. Usar el entorno aislado y aplicar las migraciones pendientes con `npm run db:migrate` dos veces. Se espera que Drizzle reconozca 25 migraciones. Si falta 0024, el panel ofrece el resumen existente con aviso de cobertura parcial.
+1. Usar el entorno aislado y aplicar las migraciones pendientes con `npm run db:migrate` dos veces. Se espera que Drizzle reconozca 27 migraciones al incluir 0026. Si falta 0024, el panel ofrece el resumen existente con aviso de cobertura parcial.
 2. Tras validar la migración, configurar `SITE_METRICS_ENABLED=1` en el entorno local de la web y reiniciarla. Con la variable ausente o distinta de 1 se puede consultar el histórico y el endpoint de captura responde 404. No se requieren cuentas de terceros. En producción privada se conserva el bloqueo y queda pendiente una autorización separada.
 3. Crear un enlace para Instagram desde el panel y abrirlo desde fuera del sitio en una pestaña nueva. Verificar una sola entrada. Repetir con QR, con un acceso directo y con DNT o GPC. Las recargas, el historial y la navegación interna no deben sumar entradas. Un ingreso desde un buscador indica un origen probable, sin revelar la búsqueda. No atribuir una reserva a una visita individual.
 4. Con un local aprobado, crear una reserva de prueba con adicionales. Confirmar el incremento único del volumen y del importe al repetir el mismo pedido. Al marcarla atendida cambia el desglose sin duplicarse el total. Al cancelar una reserva se retira su valor de la cohorte en que se creó.
@@ -135,6 +143,7 @@ Acceso en Administración → Ver métricas, ruta `/admin/metricas`. Se requiere
 
 ### Interpretación
 
+- En la serie diaria, «Sin datos» identifica días anteriores al primer registro y días sin registros si la captura está apagada. Con captura activa se muestra cero a partir del primer registro cuando no hay entradas. No se reconstruyen pausas intermedias al volver a activar la medición.
 - Se miden entradas visibles al directorio, perfiles públicos y registro. Incluyen visitas repetidas e internas del piloto si el usuario abre un enlace desde fuera de la aplicación. No se cuentan personas únicas. Las restricciones del navegador, los bloqueadores, el rate limit y las etiquetas copiadas entre plataformas afectan la precisión. No es posible reconstruir el tráfico anterior. Una etiqueta explícita de campaña tiene prioridad, mientras que un enlace genérico compartido conserva el canal conocido. Si la URL del QR con etiqueta supera la capacidad del generador, conserva el enlace original.
 - Los planes y las aprobaciones son una foto actual. El porcentaje usa como denominador los aprobados con suscripción activa. Las altas cuentan solicitudes de registro de negocio. La actividad de agenda cuenta acciones por fecha de registro, incluidas cancelaciones y reprogramaciones de turnos anteriores. El valor reservado agrupa por fecha de creación y estado actual, con precios y adicionales de la reserva original. Los precios «desde» son mínimos. Se excluyen ausencias, cancelaciones, expiraciones y pagos pendientes del importe reservado.
 - Las señas pertenecen a cada negocio. El piloto muestra el importe de las cuotas simuladas por separado y mantiene desactivada la recaudación real. Antes del cobro público se requiere integrar el libro de cobros conciliados, comisiones, devoluciones y contracargos. Los gastos se cargan manualmente a partir de facturas. La ausencia de cargas no demuestra costo cero.

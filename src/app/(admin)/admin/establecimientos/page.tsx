@@ -1,8 +1,9 @@
+import Form from "next/form";
 import { ArrowLeft, ArrowRight, Check, ListFilter, Search, Tags } from "lucide-react";
 import { PublishPrices } from "@/components/management/billing";
 import { billingConfig } from "@/modules/subscriptions/billing";
 import { catalog } from "@/modules/subscriptions/billing.repo";
-import Link from "next/link";
+import { PanelLink } from "@/components/management/panel-link";
 import { BackLink, formatDate, planNames, Shell, statuses } from "@/components/management/bahia";
 import { MutationForm, PlanControl, Submit } from "@/components/management/forms";
 import { getRuntimeDb } from "@/db";
@@ -10,7 +11,7 @@ import { MODERATION_STATUSES } from "@/db/schema/establishments";
 import { PLAN_CODES } from "@/db/schema/plans";
 import { changePlan, decide, finishReduction } from "@/modules/establishments/actions";
 import { adminOverview } from "@/modules/establishments/management.repo";
-import { requireAdminActor } from "@/modules/identity/session";
+import { requireAdminPageActor } from "@/modules/identity/session";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Administrar establecimientos — Turnos Bahía" };
@@ -72,7 +73,7 @@ function Review({ shop }: { shop: Shop }) {
 export default async function AdminEstablishments({ searchParams }: {
   searchParams: Promise<{ estado?: string; q?: string; pagina?: string }>;
 }) {
-  const account = await requireAdminActor(path);
+  const account = await requireAdminPageActor(path);
   const params = await searchParams;
   const status = MODERATION_STATUSES.find(value => value === params.estado);
   const q = typeof params.q === "string" ? params.q.trim().slice(0, 100) : "";
@@ -90,32 +91,32 @@ export default async function AdminEstablishments({ searchParams }: {
     <BackLink href="/admin">Panel de administración</BackLink>
     <div className="bh-between bh-title">
       <h1>Establecimientos</h1>
-      <Link className="bh-button bh-secondary" href="/admin/categorias"><Tags size={18} aria-hidden="true"/>Categorías</Link>
+      <PanelLink className="bh-button bh-secondary" href="/admin/categorias"><Tags size={18} aria-hidden="true"/>Categorías</PanelLink>
     </div>
     {billingConfig() && <PublishPrices prices={await catalog(getRuntimeDb())}/>}
     <nav className="bh-stats" aria-label="Totales por estado">
-      <Link href={url()} aria-current={!status ? "page" : undefined}>
+      <PanelLink href={url()} aria-current={!status ? "page" : undefined}>
         Todos<strong>{totals.reduce((sum, group) => sum + group.count, 0)}</strong>
-      </Link>
+      </PanelLink>
       {MODERATION_STATUSES.map(s =>
-        <Link key={s} href={url(s)} aria-current={status === s ? "page" : undefined}>
+        <PanelLink key={s} href={url(s)} aria-current={status === s ? "page" : undefined}>
           {statuses[s]}<strong>{totals.find(group => group.status === s)?.count ?? 0}</strong>
-        </Link>)}
+        </PanelLink>)}
     </nav>
-    <form action={path} method="get" className="bh-row bh-search" role="search">
+    <Form action={path} prefetch={false} className="bh-row bh-search" role="search">
       {status && <input type="hidden" name="estado" value={status}/>}
       <input name="q" type="search" maxLength={100} defaultValue={q} key={q} aria-label="Nombre o enlace" placeholder="Nombre o enlace"/>
       <button type="submit" className="bh-button"><Search size={17} aria-hidden="true"/>Buscar</button>
-      {(q || status) && <Link href={path} className="bh-back"><ListFilter size={16} aria-hidden="true"/>Limpiar filtros</Link>}
-    </form>
+      {(q || status) && <PanelLink href={path} className="bh-back"><ListFilter size={16} aria-hidden="true"/>Limpiar filtros</PanelLink>}
+    </Form>
     <div className="bh-stack">
       {rows.map(shop => <Review key={String(shop.id)} shop={shop}/>)}
       {!rows.length && <p className="bh-card" role="status">No hay establecimientos para mostrar con estos filtros.</p>}
     </div>
     <nav className="bh-row bh-pages" aria-label="Páginas de establecimientos">
-      {page > 1 && <Link className="bh-back" href={url(status, page - 1)}><ArrowLeft size={16} aria-hidden="true"/>Anterior</Link>}
+      {page > 1 && <PanelLink className="bh-back" href={url(status, page - 1)}><ArrowLeft size={16} aria-hidden="true"/>Anterior</PanelLink>}
       <span>Página {page}</span>
-      {hasNext && <Link className="bh-back" href={url(status, page + 1)}>Siguiente<ArrowRight size={16} aria-hidden="true"/></Link>}
+      {hasNext && <PanelLink className="bh-back" href={url(status, page + 1)}>Siguiente<ArrowRight size={16} aria-hidden="true"/></PanelLink>}
     </nav>
   </Shell>;
 }

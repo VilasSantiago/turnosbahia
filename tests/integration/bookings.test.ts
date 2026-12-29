@@ -384,7 +384,7 @@ describe("Fase 4 · agenda y cupo", () => {
     expect(await applyReduction(db,admin,{establishmentId,requestId})).toBe(1);
     expect((await profile(db,a.slug))!.offers.map(o=>o.professional)).toEqual([second.professional]);
     await expect(reserve(db,null,shifted(120))).rejects.toThrow();
-    const inactive=await loadWorkspace(db,owner,a.establishmentPublicId,a.professionalPublicId,true);
+    const inactive=await loadWorkspace(db,owner,a.establishmentPublicId,a.professionalPublicId,"calendario");
     expect((await calendar(db,owner,inactive,slot.date,false)).rows).toHaveLength(2);
   });
 });
